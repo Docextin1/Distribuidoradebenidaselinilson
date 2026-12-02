@@ -3781,19 +3781,21 @@
             showToast('Backup geral baixado com sucesso!', 'success');
         }
 
-        function importSystemBackup(event) {
+                function importSystemBackup(event) {
             const file = event.target.files[0];
             if (!file) return;
 
             const reader = new FileReader();
             reader.onload = (e) => {
                 try {
-                    const parsed = JSON.parse(e.target.result);
-                    if (!parsed || !Array.isArray(parsed.products)) {
+                    const cleanText = String(e.target.result || '').replace(/^\uFEFF/, '').trim();
+                    const parsed = JSON.parse(cleanText);
+                    const source = parsed?.data || parsed;
+                    if (!source || !Array.isArray(source.products)) {
                         showToast('Arquivo de backup inválido ou incompatível.', 'error');
                         return;
                     }
-                    applyLoadedStateObject(parsed);
+                    applyLoadedStateObject(source);
                     saveSystemState();
 
                     refreshAllViewsAfterSync();
