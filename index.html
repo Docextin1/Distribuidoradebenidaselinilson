@@ -24,6 +24,7 @@
     <script src="https://unpkg.com/lucide@latest"></script>
     <!-- html2canvas para exportar o comprovante como imagem PNG -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <!-- PDF.js para dividir PDFs extensos em páginas legíveis pelo Gemini -->
     <!-- Firebase SDK v10.13.2 (App, Auth & Firestore) -->
     <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
     <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-auth-compat.js"></script>
@@ -1262,7 +1263,7 @@
                         <label class="cursor-pointer w-full md:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 bg-amber-400 hover:bg-amber-300 text-slate-900 font-extrabold text-xs sm:text-sm rounded-xl shadow-lg transition">
                             <i data-lucide="upload-cloud" class="w-4 h-4"></i>
                             <span>Carregar Nota (Foto / PDF)</span>
-                            <input type="file" id="invoice-file-input" accept="image/*,application/pdf" onchange="handleInvoiceUpload(event)" class="hidden">
+                            <input type="file" id="invoice-file-input" accept="image/*,application/pdf,.pdf,.jpg,.jpeg,.png,.webp,.bmp,.gif,.tif,.tiff,.heic,.heif,.avif,.svg" onchange="handleInvoiceUpload(event)" class="hidden">
                         </label>
                     </div>
                 </div>
@@ -5978,28 +5979,61 @@
 
         async function prepareInvoiceMediaForGemini(file) {
             const mimeType = resolveInvoiceMimeType(file);
-            const maxBytes = 14 * 1024 * 1024; // ~14 MB (garante margem segura abaixo do limite de 20 MB em Base64)
+            const maxBytes = 14 * 1024 * 1024;
 
             if (mimeType === 'application/pdf') {
-                if (file.size > maxBytes) {
-                    throw new Error('FILE_TOO_LARGE');
+                if (file.size <= maxBytes) {
+                    return [{ mimeType: 'application/pdf', data: await fileToBase64(file) }];
                 }
-                return {
-                    mimeType: 'application/pdf',
-                    data: await fileToBase64(file)
-                };
+
+                // PDFs acima do limite são carregados dinamicamente e renderizados em páginas.
+                let pdfjsLib;
+                try {
+                    pdfjsLib = await import('https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.min.mjs');
+                } catch (e) {
+                    throw new Error('PDF_RENDERER_UNAVAILABLE');
+                }
+
+                pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/4.10.38/pdf.worker.min.mjs';
+                const pdf = await pdfjsLib.getDocument({ data: await file.arrayBuffer() }).promise;
+                const mediaChunks = [];
+
+                for (let pageNumber = 1; pageNumber <= pdf.numPages; pageNumber++) {
+                    const page = await pdf.getPage(pageNumber);
+                    const viewport = page.getViewport({ scale: 2 });
+                    const canvas = document.createElement('canvas');
+                    canvas.width = Math.min(Math.round(viewport.width), 2200);
+                    canvas.height = Math.round(viewport.height * (canvas.width / viewport.width));
+                    const ctx = canvas.getContext('2d', { alpha: false });
+                    ctx.fillStyle = '#ffffff';
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+                    await page.render({
+                        canvasContext: ctx,
+                        viewport: page.getViewport({ scale: canvas.width / viewport.width })
+                    }).promise;
+
+                    const base64 = canvas.toDataURL('image/jpeg', 0.92).split(',')[1];
+                    const chunkIndex = Math.floor((pageNumber - 1) / 6);
+                    if (!mediaChunks[chunkIndex]) mediaChunks[chunkIndex] = [];
+                    mediaChunks[chunkIndex].push({ mimeType: 'image/jpeg', data: base64 });
+                    canvas.width = 0;
+                    canvas.height = 0;
+                }
+
+                return mediaChunks;
             }
 
-            // Para imagens: redimensiona mantendo alta nitidez para leitura de texto e reduz peso no celular
+            // Melhora fotos desfocadas/escaneadas sem destruir texto pequeno.
             try {
                 const dataUrl = await new Promise((resolve, reject) => {
                     const reader = new FileReader();
                     reader.onload = (ev) => {
                         const img = new Image();
                         img.onload = () => {
-                            const maxDim = 1800;
-                            let w = img.width;
-                            let h = img.height;
+                            const maxDim = 3000;
+                            let w = img.naturalWidth || img.width;
+                            let h = img.naturalHeight || img.height;
                             if (w > maxDim || h > maxDim) {
                                 const scale = Math.min(maxDim / w, maxDim / h);
                                 w = Math.round(w * scale);
@@ -6008,28 +6042,23 @@
                             const canvas = document.createElement('canvas');
                             canvas.width = w;
                             canvas.height = h;
-                            const ctx = canvas.getContext('2d');
+                            const ctx = canvas.getContext('2d', { alpha: false });
                             ctx.fillStyle = '#ffffff';
                             ctx.fillRect(0, 0, w, h);
+                            ctx.filter = 'contrast(1.12) brightness(1.02)';
                             ctx.drawImage(img, 0, 0, w, h);
-                            resolve(canvas.toDataURL('image/jpeg', 0.88));
+                            resolve(canvas.toDataURL('image/jpeg', 0.94));
                         };
-                        img.onerror = reject;
+                        img.onerror = () => reject(new Error('UNSUPPORTED_IMAGE_FORMAT'));
                         img.src = ev.target.result;
                     };
                     reader.onerror = reject;
                     reader.readAsDataURL(file);
                 });
-                const base64 = dataUrl.split(',')[1];
-                return { mimeType: 'image/jpeg', data: base64 };
+                return [{ mimeType: 'image/jpeg', data: dataUrl.split(',')[1] }];
             } catch (e) {
-                if (file.size > maxBytes) {
-                    throw new Error('FILE_TOO_LARGE');
-                }
-                return {
-                    mimeType,
-                    data: await fileToBase64(file)
-                };
+                if (file.size > maxBytes) throw new Error('FILE_TOO_LARGE');
+                return [{ mimeType, data: await fileToBase64(file) }];
             }
         }
 
@@ -6115,6 +6144,36 @@
             return lastResponse;
         }
 
+        function mergeInvoiceExtractedItems(items) {
+            const merged = [];
+
+            for (const item of (items || [])) {
+                const name = String(item?.name || '').trim();
+                if (!name) continue;
+                const key = normalizeText(name);
+                const existing = merged.find(entry => normalizeText(entry.name) === key);
+                const qty = Math.max(0.01, Number(item.qty) || 1);
+                const price = Math.max(0.01, Number(item.unitPurchasePrice) || 1);
+
+                if (existing) {
+                    const totalQty = existing.qty + qty;
+                    existing.unitPurchasePrice = (
+                        (existing.unitPurchasePrice * existing.qty) + (price * qty)
+                    ) / totalQty;
+                    existing.qty = totalQty;
+                } else {
+                    merged.push({
+                        name,
+                        qty,
+                        unitPurchasePrice: price,
+                        category: item.category
+                    });
+                }
+            }
+
+            return merged;
+        }
+
         function resolveInvoiceMimeType(file) {
             if (file && file.type && file.type !== 'application/octet-stream') {
                 return file.type;
@@ -6123,6 +6182,13 @@
             if (lowerName.endsWith('.pdf')) return 'application/pdf';
             if (lowerName.endsWith('.png')) return 'image/png';
             if (lowerName.endsWith('.webp')) return 'image/webp';
+            if (lowerName.endsWith('.bmp')) return 'image/bmp';
+            if (lowerName.endsWith('.gif')) return 'image/gif';
+            if (lowerName.endsWith('.tif') || lowerName.endsWith('.tiff')) return 'image/tiff';
+            if (lowerName.endsWith('.heic')) return 'image/heic';
+            if (lowerName.endsWith('.heif')) return 'image/heif';
+            if (lowerName.endsWith('.avif')) return 'image/avif';
+            if (lowerName.endsWith('.svg')) return 'image/svg+xml';
             return 'image/jpeg';
         }
 
@@ -6143,7 +6209,7 @@
             reviewBox.classList.add('hidden');
 
             try {
-                const media = await prepareInvoiceMediaForGemini(file);
+                const mediaChunks = await prepareInvoiceMediaForGemini(file);
                 const catsList = (businessProfile.categories || ['Geral']).join('", "');
                 const defaultCategory = (businessProfile.categories && businessProfile.categories[0]) || 'Geral';
 
@@ -6158,20 +6224,38 @@ Para cada produto identificado, retorne:
 Retorne EXCLUSIVAMENTE um JSON válido com a estrutura:
 { "items": [ { "name": "...", "qty": 10, "unitPurchasePrice": 3.50, "category": "${defaultCategory}" } ] }`;
 
-                const response = await callGeminiWithAutoModel([
-                    { text: promptText },
-                    { inlineData: { mimeType: media.mimeType, data: media.data } }
-                ], apiKey);
+                const allExtractedItems = [];
 
-                if (!response || !response.ok) {
-                    const status = response ? response.status : 0;
-                    const errBody = response ? await response.text() : 'Sem resposta do servidor';
-                    throw new Error(`HTTP ${status}: ${errBody}`);
+                for (let chunkIndex = 0; chunkIndex < mediaChunks.length; chunkIndex++) {
+                    const chunk = mediaChunks[chunkIndex];
+                    const chunkLabel = mediaChunks.length > 1
+                        ? `\nEste é o lote ${chunkIndex + 1} de ${mediaChunks.length}. Continue a extração sem ignorar itens deste lote.`
+                        : '';
+                    const parts = [
+                        { text: promptText + chunkLabel },
+                        ...chunk.map(media => ({ inlineData: { mimeType: media.mimeType, data: media.data } }))
+                    ];
+
+                    if (mediaChunks.length > 1) {
+                        const statusText = loadingEl.querySelector('span');
+                        if (statusText) statusText.textContent = `Analisando lote ${chunkIndex + 1} de ${mediaChunks.length}...`;
+                    }
+
+                    const response = await callGeminiWithAutoModel(parts, apiKey);
+
+                    if (!response || !response.ok) {
+                        const status = response ? response.status : 0;
+                        const errBody = response ? await response.text() : 'Sem resposta do servidor';
+                        throw new Error(`HTTP ${status}: ${errBody}`);
+                    }
+
+                    const result = await response.json();
+                    const rawJsonText = result.candidates?.[0]?.content?.parts?.[0]?.text || '{"items":[]}';
+                    const parsed = extractCleanJsonFromGemini(rawJsonText);
+                    if (Array.isArray(parsed.items)) allExtractedItems.push(...parsed.items);
                 }
 
-                const result = await response.json();
-                const rawJsonText = result.candidates?.[0]?.content?.parts?.[0]?.text || '{"items":[]}';
-                const parsed = extractCleanJsonFromGemini(rawJsonText);
+                const parsed = { items: mergeInvoiceExtractedItems(allExtractedItems) };
 
                 if (!Array.isArray(parsed.items) || parsed.items.length === 0) {
                     showToast('Não foi possível identificar itens nesta nota. Tente uma foto mais nítida ou PDF original.', 'error');
@@ -6205,8 +6289,12 @@ Retorne EXCLUSIVAMENTE um JSON válido com a estrutura:
                 console.error('Erro na leitura da nota:', err);
                 loadingEl.classList.add('hidden');
                 const errMsg = String(err.message || '');
-                if (errMsg.includes('FILE_TOO_LARGE')) {
-                    showToast('O PDF é muito grande (máx. 14 MB). Tente enviar uma versão menor ou foto das páginas.', 'error');
+                if (errMsg.includes('PDF_RENDERER_UNAVAILABLE')) {
+                    showToast('Não foi possível renderizar este PDF no navegador. Envie uma versão exportada diretamente ou fotos das páginas.', 'error');
+                } else if (errMsg.includes('UNSUPPORTED_IMAGE_FORMAT')) {
+                    showToast('Este formato de imagem não pôde ser aberto pelo navegador. Converta para JPG, PNG ou PDF e tente novamente.', 'error');
+                } else if (errMsg.includes('FILE_TOO_LARGE')) {
+                    showToast('A imagem excedeu o limite seguro de envio. Converta para JPG ou PDF com tamanho menor.', 'error');
                 } else if (errMsg.includes('API_KEY_MISSING') || errMsg.includes('HTTP 400') || errMsg.includes('HTTP 401') || errMsg.includes('HTTP 403') || errMsg.includes('API_KEY')) {
                     showToast('Chave API inválida ou ausente. Configure sua chave Gemini na aba Configuração.', 'error');
                 } else if (errMsg.includes('HTTP 429')) {
