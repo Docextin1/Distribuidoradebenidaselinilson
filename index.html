@@ -2713,17 +2713,9 @@
                     }
                 }
 
-                const apiKey = customGeminiApiKey.trim();
-                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        contents: [{ parts }],
-                        generationConfig: {
-                            responseMimeType: "application/json"
-                        }
-                    })
-                });
+                                const apiKey = customGeminiApiKey.trim();
+                const response = await callGeminiWithAutoModel(parts, apiKey);
+
 
                 if (!response.ok) {
                     throw new Error(`HTTP ${response.status}`);
@@ -5940,44 +5932,222 @@
         // =========================================================================
         // LEITURA AUTOMÁTICA DE NOTA FISCAL / CUPOM POR FOTO OU PDF (GEMINI)
         // =========================================================================
+        function extractCleanJsonFromGemini(rawText) {
+            const cleaned = String(rawText || '')
+                .replace(/^```(?:json)?\s*/i, '')
+                .replace(/\s*```$/i, '')
+                .trim();
+            return JSON.parse(cleaned || '{}');
+        }
+
         function fileToBase64(file) {
             return new Promise((resolve, reject) => {
                 const reader = new FileReader();
-                reader.onload = () => resolve(reader.result.split(',')[1]);
-                reader.onerror = reject;
+                reader.onload = () => {
+                    const result = String(reader.result || '');
+                    const commaIdx = result.indexOf(',');
+                    resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
+                };
+                reader.onerror = () => reject(new Error('Falha ao ler o arquivo selecionado.'));
                 reader.readAsDataURL(file);
             });
         }
 
         function findBestProductMatch(extractedName) {
-            const normTarget = normalizeText(extractedName);
-            const targetWords = normTarget.split(/\s+/).filter(w => w.length > 2);
+            const target = normalizeText(extractedName);
+            if (!target) return null;
+
+            // 1. Correspondência exata ou por inclusão direta
+            const exact = products.find(p => normalizeText(p.name) === target);
+            if (exact) return exact;
+
+            const includesMatch = products.find(p => {
+                const pNorm = normalizeText(p.name);
+                return pNorm.includes(target) || target.includes(pNorm);
+            });
+            if (includesMatch) return includesMatch;
+
+            // 2. Pontuação por palavras em comum (mínimo 2 tokens relevantes ou 50% de acerto)
+            const stopWords = new Set(['de', 'da', 'do', 'com', 'sem', 'para', 'un', 'und', 'cx', 'fardo', 'pct']);
+            const targetTokens = target.split(/\s+/).filter(t => t.length >= 2 && !stopWords.has(t));
+            if (targetTokens.length === 0) return null;
+
             let bestProd = null;
             let bestScore = 0;
 
             products.forEach(p => {
-                const normProd = normalizeText(p.name);
-                if (normProd === normTarget) {
-                    bestProd = p;
-                    bestScore = 100;
-                    return;
-                }
-                let matches = 0;
-                targetWords.forEach(w => {
-                    if (normProd.includes(w)) matches++;
-                });
-                const score = targetWords.length > 0 ? matches / targetWords.length : 0;
-                if (score >= 0.5 && score > bestScore) {
+                const pTokens = normalizeText(p.name).split(/\s+/).filter(t => t.length >= 2 && !stopWords.has(t));
+                const matches = targetTokens.filter(tok => pTokens.some(pt => pt === tok || pt.includes(tok) || tok.includes(pt)));
+                const score = matches.length / Math.max(targetTokens.length, 1);
+                if (matches.length >= 1 && score >= 0.5 && score > bestScore) {
                     bestScore = score;
                     bestProd = p;
                 }
             });
+
             return bestProd;
+        }
+
+        async function prepareInvoiceMediaForGemini(file) {
+            const mimeType = resolveInvoiceMimeType(file);
+            const maxBytes = 14 * 1024 * 1024; // ~14 MB (garante margem segura abaixo do limite de 20 MB em Base64)
+
+            if (mimeType === 'application/pdf') {
+                if (file.size > maxBytes) {
+                    throw new Error('FILE_TOO_LARGE');
+                }
+                return {
+                    mimeType: 'application/pdf',
+                    data: await fileToBase64(file)
+                };
+            }
+
+            // Para imagens: redimensiona mantendo alta nitidez para leitura de texto e reduz peso no celular
+            try {
+                const dataUrl = await new Promise((resolve, reject) => {
+                    const reader = new FileReader();
+                    reader.onload = (ev) => {
+                        const img = new Image();
+                        img.onload = () => {
+                            const maxDim = 1800;
+                            let w = img.width;
+                            let h = img.height;
+                            if (w > maxDim || h > maxDim) {
+                                const scale = Math.min(maxDim / w, maxDim / h);
+                                w = Math.round(w * scale);
+                                h = Math.round(h * scale);
+                            }
+                            const canvas = document.createElement('canvas');
+                            canvas.width = w;
+                            canvas.height = h;
+                            const ctx = canvas.getContext('2d');
+                            ctx.fillStyle = '#ffffff';
+                            ctx.fillRect(0, 0, w, h);
+                            ctx.drawImage(img, 0, 0, w, h);
+                            resolve(canvas.toDataURL('image/jpeg', 0.88));
+                        };
+                        img.onerror = reject;
+                        img.src = ev.target.result;
+                    };
+                    reader.onerror = reject;
+                    reader.readAsDataURL(file);
+                });
+                const base64 = dataUrl.split(',')[1];
+                return { mimeType: 'image/jpeg', data: base64 };
+            } catch (e) {
+                if (file.size > maxBytes) {
+                    throw new Error('FILE_TOO_LARGE');
+                }
+                return {
+                    mimeType,
+                    data: await fileToBase64(file)
+                };
+            }
+        }
+
+        async function callGeminiWithAutoModel(parts, apiKey) {
+            const cleanKey = String(apiKey || '').trim();
+            if (!cleanKey) {
+                throw new Error('API_KEY_MISSING');
+            }
+
+            // Modelos ativos multimodais (imagem e PDF) com suporte a JSON estruturado
+            const preferredModels = [
+                'gemini-3.8-flash',
+                'gemini-3.6-flash',
+                'gemini-3.5-flash-lite',
+                'gemini-4-hydrogen',
+                'gemini-2.5-flash-lite'
+            ];
+
+            const savedModel = localStorage.getItem('elinilson_active_gemini_model');
+            const candidateQueue = savedModel && preferredModels.includes(savedModel)
+                ? [savedModel, ...preferredModels.filter(m => m !== savedModel)]
+                : [...preferredModels];
+
+            const baseUrl = 'https://generativelanguage.googleapis.com/v1beta/models';
+
+            const sendRequest = (model) => fetch(
+                `${baseUrl}/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(cleanKey)}`,
+                {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        contents: [{ parts }],
+                        generationConfig: {
+                            responseMimeType: 'application/json',
+                            temperature: 0.1
+                        }
+                    })
+                }
+            );
+
+            let lastResponse = null;
+
+            for (const modelId of candidateQueue) {
+                const res = await sendRequest(modelId);
+                if (res.ok) {
+                    localStorage.setItem('elinilson_active_gemini_model', modelId);
+                    return res;
+                }
+                lastResponse = res;
+
+                // Se a chave for inválida ou bloqueada, interrompe imediatamente
+                if (res.status === 401 || res.status === 403) {
+                    return res;
+                }
+            }
+
+            // Fallback dinâmico consultando modelos disponíveis na conta
+            const modelsRes = await fetch(`${baseUrl}?key=${encodeURIComponent(cleanKey)}`);
+            if (modelsRes.ok) {
+                const data = await modelsRes.json();
+                const availableModels = (data.models || [])
+                    .filter(m => {
+                        const n = m.name.toLowerCase();
+                        const supportsGen = (m.supportedGenerationMethods || []).includes('generateContent');
+                        const isTextMultimodal = n.includes('flash') || n.includes('hydrogen') || n.includes('neon') || n.includes('carbon') || n.includes('pro');
+                        const isSpecializedMedia = n.includes('tts') || n.includes('live') || n.includes('image') || n.includes('audio') || n.includes('transcribe') || n.includes('embedding') || n.includes('robotics');
+                        return supportsGen && isTextMultimodal && !isSpecializedMedia;
+                    })
+                    .map(m => m.name.replace('models/', ''))
+                    .sort((a, b) => (a.includes('preview') - b.includes('preview')) || b.localeCompare(a));
+
+                for (const fallbackModel of availableModels) {
+                    if (candidateQueue.includes(fallbackModel)) continue;
+                    const retryRes = await sendRequest(fallbackModel);
+                    if (retryRes.ok) {
+                        localStorage.setItem('elinilson_active_gemini_model', fallbackModel);
+                        return retryRes;
+                    }
+                    lastResponse = retryRes;
+                }
+            }
+
+            return lastResponse;
+        }
+
+        function resolveInvoiceMimeType(file) {
+            if (file && file.type && file.type !== 'application/octet-stream') {
+                return file.type;
+            }
+            const lowerName = String(file?.name || '').toLowerCase();
+            if (lowerName.endsWith('.pdf')) return 'application/pdf';
+            if (lowerName.endsWith('.png')) return 'image/png';
+            if (lowerName.endsWith('.webp')) return 'image/webp';
+            return 'image/jpeg';
         }
 
         async function handleInvoiceUpload(event) {
             const file = event.target.files[0];
             if (!file) return;
+
+            const apiKey = String(customGeminiApiKey || '').trim();
+            if (!apiKey) {
+                showToast('Configure sua chave API Gemini na aba Configuração antes de ler a nota.', 'error');
+                event.target.value = '';
+                return;
+            }
 
             const loadingEl = document.getElementById('invoice-loading');
             const reviewBox = document.getElementById('invoice-review-box');
@@ -5985,61 +6155,56 @@
             reviewBox.classList.add('hidden');
 
             try {
-                const base64Data = await fileToBase64(file);
-                const mimeType = file.type || (file.name.endsWith('.pdf') ? 'application/pdf' : 'image/jpeg');
+                const media = await prepareInvoiceMediaForGemini(file);
                 const catsList = (businessProfile.categories || ['Geral']).join('", "');
+                const defaultCategory = (businessProfile.categories && businessProfile.categories[0]) || 'Geral';
 
-                const promptText = `Você é um assistente especialista em leitura de notas fiscais de compra e cupons de distribuidoras e comércios.
-                Analise o documento anexo (imagem ou PDF) e extraia todos os produtos comprados.
-                Para cada produto identificado, retorne:
-                - "name": nome claro e padronizado do produto
-                - "qty": quantidade numérica comprada (número inteiro ou decimal)
-                - "unitPurchasePrice": valor unitário de compra em reais (número decimal, ex: 3.45). Se a nota mostrar apenas o valor total do item, divida pelo qty.
-                - "category": uma das opções exatas: "${catsList}".
-                Retorne EXCLUSIVAMENTE um JSON válido com a estrutura: { "items": [ { "name": "...", "qty": 10, "unitPurchasePrice": 3.50, "category": "${(businessProfile.categories && businessProfile.categories[0]) || 'Geral'}" } ] }.`;
+                const promptText = `Você é um assistente especialista em leitura de notas fiscais de compra (NF-e, NFC-e, cupom fiscal e romaneio) de distribuidoras e comércios.
+Analise o documento anexo (imagem ou PDF) e extraia TODOS os produtos comprados.
+Para cada produto identificado, retorne:
+- "name": nome claro e padronizado do produto (sem códigos internos confusos do fornecedor)
+- "qty": quantidade numérica comprada (número inteiro ou decimal)
+- "unitPurchasePrice": valor unitário de compra em reais (número decimal, ex: 3.45). Se a nota mostrar apenas o valor total do item, divida pelo qty.
+- "category": uma das opções exatas: "${catsList}".
 
-                const apiKey = customGeminiApiKey.trim();
-                const response = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        contents: [{
-                            parts: [
-                                { text: promptText },
-                                { inlineData: { mimeType: mimeType, data: base64Data } }
-                            ]
-                        }],
-                        generationConfig: {
-                            responseMimeType: "application/json"
-                        }
-                    })
-                });
+Retorne EXCLUSIVAMENTE um JSON válido com a estrutura:
+{ "items": [ { "name": "...", "qty": 10, "unitPurchasePrice": 3.50, "category": "${defaultCategory}" } ] }`;
 
-                if (!response.ok) {
-                    const errBody = await response.text();
-                    throw new Error(`HTTP ${response.status}: ${errBody}`);
+                const response = await callGeminiWithAutoModel([
+                    { text: promptText },
+                    { inlineData: { mimeType: media.mimeType, data: media.data } }
+                ], apiKey);
+
+                if (!response || !response.ok) {
+                    const status = response ? response.status : 0;
+                    const errBody = response ? await response.text() : 'Sem resposta do servidor';
+                    throw new Error(`HTTP ${status}: ${errBody}`);
                 }
 
                 const result = await response.json();
                 const rawJsonText = result.candidates?.[0]?.content?.parts?.[0]?.text || '{"items":[]}';
-                const parsed = JSON.parse(rawJsonText);
+                const parsed = extractCleanJsonFromGemini(rawJsonText);
 
-                if (!parsed.items || parsed.items.length === 0) {
-                    showToast('Não foi possível identificar itens nesta nota. Tente uma foto mais nítida.', 'error');
+                if (!Array.isArray(parsed.items) || parsed.items.length === 0) {
+                    showToast('Não foi possível identificar itens nesta nota. Tente uma foto mais nítida ou PDF original.', 'error');
                     loadingEl.classList.add('hidden');
                     return;
                 }
 
                 pendingInvoiceItems = parsed.items.map((item, idx) => {
-                    const matched = findBestProductMatch(item.name);
+                    const matched = findBestProductMatch(item.name || '');
+                    const validCategory = (businessProfile.categories || []).includes(item.category)
+                        ? item.category
+                        : defaultCategory;
+
                     return {
                         id: idx,
                         selected: true,
-                        name: item.name,
+                        name: String(item.name || `Item ${idx + 1}`).trim(),
                         qty: Math.max(1, Math.round(Number(item.qty) || 1)),
                         multiplier: 1,
-                        unitPurchasePrice: Number(item.unitPurchasePrice) || 1.00,
-                        category: item.category || (businessProfile.categories && businessProfile.categories[0]) || 'Geral',
+                        unitPurchasePrice: Math.max(0.01, Number(item.unitPurchasePrice) || 1.00),
+                        category: validCategory,
                         matchedCode: matched ? matched.code : null
                     };
                 });
@@ -6052,8 +6217,12 @@
                 console.error('Erro na leitura da nota:', err);
                 loadingEl.classList.add('hidden');
                 const errMsg = String(err.message || '');
-                if (errMsg.includes('400') || errMsg.includes('403') || errMsg.includes('API_KEY')) {
+                if (errMsg.includes('FILE_TOO_LARGE')) {
+                    showToast('O PDF é muito grande (máx. 14 MB). Tente enviar uma versão menor ou foto das páginas.', 'error');
+                } else if (errMsg.includes('API_KEY_MISSING') || errMsg.includes('HTTP 400') || errMsg.includes('HTTP 401') || errMsg.includes('HTTP 403') || errMsg.includes('API_KEY')) {
                     showToast('Chave API inválida ou ausente. Configure sua chave Gemini na aba Configuração.', 'error');
+                } else if (errMsg.includes('HTTP 429')) {
+                    showToast('Limite de requisições da API Gemini atingido. Aguarde alguns segundos e tente novamente.', 'error');
                 } else {
                     showToast('Erro ao processar a nota fiscal. Verifique sua conexão ou formato do arquivo.', 'error');
                 }
@@ -6061,6 +6230,7 @@
                 event.target.value = '';
             }
         }
+
 
         function renderInvoiceReviewList() {
             const listEl = document.getElementById('invoice-items-list');
