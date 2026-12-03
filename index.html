@@ -3,14 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title id="page-doc-title">Distribuidora de Bebidas do Elinilson</title>
+    <title id="page-doc-title">Vip Vendas</title>
     <!-- Meta tags PWA / Tela Inicial do Celular (Android & iOS) -->
     <meta name="theme-color" content="#073442">
-    <meta name="application-name" content="Elinilson Bebidas">
+    <meta name="application-name" content="Vip Vendas">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-    <meta name="apple-mobile-web-app-title" content="Elinilson Bebidas">
+    <meta name="apple-mobile-web-app-title" content="Vip Vendas">
     <link id="pwa-favicon" rel="icon" type="image/png">
     <link id="pwa-apple-touch-icon" rel="apple-touch-icon">
     <link id="pwa-manifest-link" rel="manifest">
@@ -220,7 +220,7 @@
                     <div id="receipt-logo-wrapper" class="flex justify-center mb-1.5">
                         <!-- Renderizado dinamicamente com a logo ativa (padrão SVG ou personalizada) -->
                     </div>
-                    <p id="receipt-business-name" class="font-display font-extrabold text-xs text-slate-700 uppercase tracking-wider">Distribuidora de Bebidas do Elinilson</p>
+                    <p id="receipt-business-name" class="font-display font-extrabold text-xs text-slate-700 uppercase tracking-wider">Vip Vendas</p>
                     <h4 class="font-display font-black text-sm text-slate-900 uppercase tracking-wide mt-0.5">Comprovante de Pedido</h4>
                     <p class="text-[11px] text-slate-500 font-medium mt-0.5" id="receipt-meta-info">Pedido #1001 • 00/00/0000 00:00</p>
                 </div>
@@ -2109,7 +2109,7 @@
     <!-- RODAPÉ COM CRÉDITOS AO DESENVOLVEDOR ABRAÃO GESSÉ -->
     <footer class="bg-white border-t border-slate-200/80 py-4 mt-auto no-print">
         <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
-            <p class="font-semibold text-slate-700"><span id="footer-business-name">Distribuidora de Bebidas do Elinilson</span> &copy; 2026</p>
+            <p class="font-semibold text-slate-700"><span id="footer-business-name">Vip Vendas</span> &copy; 2026</p>
             <p class="text-[11px] text-slate-400">Sistema Integrado de Gestão • <span class="font-bold text-slate-700">Desenvolvido por Abraão Gessé</span></p>
         </div>
     </footer>
@@ -2174,7 +2174,7 @@
         };
 
         let businessProfile = {
-            businessName: "Distribuidora de Bebidas do Elinilson",
+            businessName: "Vip Vendas",
             bannerBadge: "Atacado & Varejo • Entrega Rápida",
             bannerTitle: "Abastecendo seu evento e comércio com agilidade!",
             bannerSubtitle: "Cervejas, refrigerantes, águas e destilados sempre gelados e com o melhor preço da região.",
@@ -2762,6 +2762,12 @@
         function applyBusinessProfileEverywhere() {
             const docTitle = document.getElementById('page-doc-title');
             if (docTitle) docTitle.textContent = businessProfile.businessName;
+
+            const appName = document.querySelector('meta[name="application-name"]');
+            if (appName) appName.content = businessProfile.businessName;
+
+            const appleAppTitle = document.querySelector('meta[name="apple-mobile-web-app-title"]');
+            if (appleAppTitle) appleAppTitle.content = businessProfile.businessName;
 
             const rcpBiz = document.getElementById('receipt-business-name');
             if (rcpBiz) rcpBiz.textContent = businessProfile.businessName;
@@ -3589,50 +3595,29 @@
                 ctx.lineWidth = 6;
                 ctx.strokeRect(36, 36, size - 72, size - 72);
 
-                const mugX = 186, mugY = 74, mugW = 122, mugH = 142;
                 ctx.strokeStyle = '#f8fafc';
-                ctx.lineWidth = 18;
+                ctx.lineWidth = 38;
                 ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
                 ctx.beginPath();
-                ctx.arc(mugX + mugW, mugY + mugH * 0.52, 34, -Math.PI / 2, Math.PI / 2);
+                ctx.moveTo(142, 396);
+                ctx.lineTo(256, 116);
+                ctx.lineTo(370, 396);
                 ctx.stroke();
 
-                const beerGrad = ctx.createLinearGradient(mugX, 0, mugX + mugW, 0);
-                beerGrad.addColorStop(0, '#f59e0b');
-                beerGrad.addColorStop(0.5, '#fbbf24');
-                beerGrad.addColorStop(1, '#d97706');
-                ctx.fillStyle = beerGrad;
+                ctx.strokeStyle = '#fbbf24';
+                ctx.lineWidth = 18;
                 ctx.beginPath();
-                ctx.roundRect(mugX, mugY, mugW, mugH, 16);
-                ctx.fill();
-                ctx.strokeStyle = '#e2e8f0';
-                ctx.lineWidth = 6;
+                ctx.moveTo(190, 320);
+                ctx.lineTo(226, 284);
+                ctx.lineTo(252, 300);
+                ctx.lineTo(296, 244);
                 ctx.stroke();
-
-                ctx.fillStyle = '#fffbeb';
                 ctx.beginPath();
-                ctx.arc(mugX + 20, mugY, 26, 0, Math.PI * 2);
-                ctx.arc(mugX + 56, mugY - 8, 32, 0, Math.PI * 2);
-                ctx.arc(mugX + 96, mugY - 2, 28, 0, Math.PI * 2);
-                ctx.arc(mugX + 114, mugY + 14, 18, 0, Math.PI * 2);
-                ctx.fill();
-
-                ctx.textAlign = 'center';
-                ctx.fillStyle = '#ffffff';
-                ctx.font = '900 33px Montserrat, sans-serif';
-                ctx.fillText('DISTRIBUIDORA DE', size / 2, 282);
-
-                ctx.fillStyle = '#fde047';
-                ctx.font = '900 38px Montserrat, sans-serif';
-                ctx.fillText('BEBIDAS DO', size / 2, 330);
-
-                ctx.fillStyle = '#ffffff';
-                ctx.font = '900 48px Montserrat, sans-serif';
-                ctx.fillText('ELINILSON', size / 2, 386);
-
-                ctx.fillStyle = '#fbbf24';
-                ctx.font = 'bold 26px sans-serif';
-                ctx.fillText('★  ★  ★  ★  ★', size / 2, 438);
+                ctx.moveTo(283, 248);
+                ctx.lineTo(296, 244);
+                ctx.lineTo(294, 258);
+                ctx.stroke();
 
                 const iconDataUrl = canvas.toDataURL('image/png');
                 const faviconEl = document.getElementById('pwa-favicon');
@@ -3698,6 +3683,9 @@
                         ? parsed.businessProfile.categories
                         : businessProfile.categories
                 };
+                if (businessProfile.businessName === 'Distribuidora de Bebidas do Elinilson') {
+                    businessProfile.businessName = 'Vip Vendas';
+                }
             }
 
             if (parsed.bannerThemeState && typeof parsed.bannerThemeState === 'object') {
