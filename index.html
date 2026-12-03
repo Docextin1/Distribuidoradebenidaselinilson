@@ -4936,10 +4936,11 @@
                         const prod = products.find(p => Number(p.code) === Number(item.code));
                         if (prod) {
                             const unitsToReturn = Number(item.totalUnits) || (Number(item.qty) * (item.isGrade ? (Number(item.masterQty) || prod.masterQty || 1) : 1)) || 0;
-                            prod.qty += unitsToReturn;
+                                                        prod.qty += unitsToReturn;
                         }
                     });
-                    order.status = 'cancelled';
+                    orderHistory = orderHistory.filter(o => o.id !== id);
+                    if (selectedHistoryOrderId === id) selectedHistoryOrderId = null;
                     recalcTotalSalesFromPaidOrders();
                     updateNavStats();
                     renderHistorico();
