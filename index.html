@@ -2225,6 +2225,7 @@
         let selectedPdvProductCode = null;
         let selectedHistoryOrderId = null;
         let currentReceiptOrderId = null;
+        let pendingReceiptShare = null;
         let pendingInvoiceItems = [];
         let pendingProductPhotoData = null;
         let editProductPhotoData = null;
@@ -5080,13 +5081,74 @@
             modal.classList.add('hidden');
             modal.classList.remove('flex');
             currentReceiptOrderId = null;
+            pendingReceiptShare = null;
+        }
+
+        function downloadReceiptImage(blob, fileName) {
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = fileName;
+            document.body.appendChild(link);
+            link.click();
+            document.body.removeChild(link);
+            setTimeout(() => URL.revokeObjectURL(url), 60000);
+        }
+
+        async function createPngBlobFromCanvas(canvas) {
+            if (typeof canvas.toBlob === 'function') {
+                const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+                if (blob) return blob;
+            }
+
+            const dataUrl = canvas.toDataURL('image/png');
+            const base64 = dataUrl.slice(dataUrl.indexOf(',') + 1);
+            const binary = atob(base64);
+            const bytes = new Uint8Array(binary.length);
+            for (let index = 0; index < binary.length; index += 1) {
+                bytes[index] = binary.charCodeAt(index);
+            }
+            return new Blob([bytes], { type: 'image/png' });
         }
 
         async function exportReceiptImageWhatsApp() {
             const order = orderHistory.find(o => o.id === currentReceiptOrderId);
             const targetEl = document.getElementById('receipt-printable-area');
             const btnLabel = document.getElementById('receipt-whatsapp-btn-label');
+            const button = document.getElementById('receipt-whatsapp-img-btn');
             if (!order || !targetEl) return;
+
+            if (pendingReceiptShare) {
+                const pending = pendingReceiptShare;
+                if (!navigator.share) {
+                    downloadReceiptImage(pending.blob, pending.fileName);
+                    pendingReceiptShare = null;
+                    btnLabel.textContent = 'WhatsApp (Imagem)';
+                    showToast('Imagem PNG baixada! Anexe no WhatsApp.', 'success');
+                    return;
+                }
+
+                button.disabled = true;
+                btnLabel.textContent = 'Abrindo compartilhamento...';
+                try {
+                    const sharePromise = navigator.share(pending.shareData);
+                    await sharePromise;
+                    pendingReceiptShare = null;
+                    showToast('Comprovante em imagem compartilhado!', 'success');
+                } catch (err) {
+                    if (err && err.name === 'AbortError') return;
+                    console.warn('Compartilhamento direto indisponível; baixando comprovante:', err);
+                    downloadReceiptImage(pending.blob, pending.fileName);
+                    pendingReceiptShare = null;
+                    showToast('Imagem PNG baixada! Anexe no WhatsApp.', 'success');
+                } finally {
+                    button.disabled = false;
+                    btnLabel.textContent = pendingReceiptShare
+                        ? 'Toque para compartilhar'
+                        : 'WhatsApp (Imagem)';
+                }
+                return;
+            }
 
             if (typeof html2canvas === 'undefined') {
                 showToast('Biblioteca de imagem indisponível offline. Use Imprimir / PDF.', 'error');
@@ -5095,8 +5157,10 @@
 
             const origText = btnLabel.textContent;
             btnLabel.textContent = 'Gerando imagem...';
+            button.disabled = true;
             const receiptSvg = targetEl.querySelector('#receipt-logo-wrapper svg');
             let rasterizedLogo = null;
+            let awaitingSecondTap = false;
 
             try {
                 if (receiptSvg) {
@@ -5156,34 +5220,54 @@
                     await rasterizedLogoLoaded;
                 }
 
+                const receiptRect = targetEl.getBoundingClientRect();
+                const receiptPixelArea = Math.max(1, receiptRect.width * receiptRect.height);
+                const maxCanvasPixels = navigator.deviceMemory && navigator.deviceMemory <= 2
+                    ? 2000000
+                    : 4000000;
+                const captureScale = Math.min(2.5, Math.max(1, Math.sqrt(maxCanvasPixels / receiptPixelArea)));
                 const canvas = await html2canvas(targetEl, {
-                    scale: 2.5,
+                    scale: captureScale,
                     backgroundColor: '#ffffff',
                     useCORS: true,
                     logging: false
                 });
 
-                const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/png'));
+                const blob = await createPngBlobFromCanvas(canvas);
                 const fileName = `comprovante-pedido-${order.orderNumber || order.id}.png`;
-                const file = new File([blob], fileName, { type: 'image/png' });
+                if (typeof File !== 'function' || !navigator.share || !navigator.canShare) {
+                    downloadReceiptImage(blob, fileName);
+                    showToast('Imagem PNG baixada! Anexe no WhatsApp.', 'success');
+                    return;
+                }
 
-                if (navigator.canShare && navigator.canShare({ files: [file] })) {
-                    await navigator.share({
-                        files: [file],
-                        title: `Comprovante Pedido #${order.orderNumber || order.id}`,
-                        text: `Comprovante do Pedido #${order.orderNumber || order.id} - ${businessProfile.businessName}`
-                    });
-                    showToast('Comprovante em imagem compartilhado!', 'success');
+                const file = new File([blob], fileName, { type: 'image/png' });
+                const shareData = {
+                    files: [file],
+                    title: `Comprovante Pedido #${order.orderNumber || order.id}`,
+                    text: `Comprovante do Pedido #${order.orderNumber || order.id} - ${businessProfile.businessName}`
+                };
+
+                if (navigator.share && navigator.canShare && navigator.canShare({ files: [file] })) {
+                    try {
+                        await navigator.share(shareData);
+                        showToast('Comprovante em imagem compartilhado!', 'success');
+                    } catch (err) {
+                        if (err && err.name === 'AbortError') return;
+                        if (err && err.name === 'NotAllowedError') {
+                            pendingReceiptShare = { blob, fileName, shareData };
+                            awaitingSecondTap = true;
+                            btnLabel.textContent = 'Toque para compartilhar';
+                            showToast('Imagem pronta. Toque novamente para abrir o compartilhamento.', 'info');
+                        } else {
+                            console.warn('Compartilhamento indisponível; baixando comprovante:', err);
+                            downloadReceiptImage(blob, fileName);
+                            showToast('Imagem PNG baixada! Anexe no WhatsApp.', 'success');
+                        }
+                    }
                 } else {
-                    const url = URL.createObjectURL(blob);
-                    const a = document.createElement('a');
-                    a.href = url;
-                    a.download = fileName;
-                    document.body.appendChild(a);
-                    a.click();
-                    document.body.removeChild(a);
-                    URL.revokeObjectURL(url);
-                    showToast('Imagem PNG do comprovante baixada! Anexe no WhatsApp.', 'success');
+                    downloadReceiptImage(blob, fileName);
+                    showToast('Imagem PNG baixada! Anexe no WhatsApp.', 'success');
                 }
             } catch (err) {
                 if (err && err.name !== 'AbortError') {
@@ -5192,7 +5276,8 @@
                 }
             } finally {
                 if (rasterizedLogo?.isConnected) rasterizedLogo.replaceWith(receiptSvg);
-                btnLabel.textContent = origText;
+                button.disabled = false;
+                if (!awaitingSecondTap) btnLabel.textContent = origText;
             }
         }
 
