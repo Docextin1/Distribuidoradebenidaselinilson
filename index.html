@@ -1966,6 +1966,28 @@
                             </div>
                         </div>
 
+                        <div id="firebase-storage-usage-box" class="bg-white p-4 rounded-2xl border border-slate-200/80 space-y-3">
+                            <div class="flex flex-wrap items-center justify-between gap-2">
+                                <div>
+                                    <h4 class="text-xs font-extrabold text-slate-800">Uso estimado do espaço por UID</h4>
+                                    <p class="text-[10px] text-slate-500 mt-0.5">Estimativa do documento principal do Firestore em JSON UTF-8; não inclui arquivos do Firebase Storage. O limite de 1 MiB é por documento, não o limite total do projeto. Cada atualização faz uma leitura por UID.</p>
+                                </div>
+                                <span id="firebase-storage-total-label" class="text-xs font-black text-slate-700">Aguardando consulta</span>
+                            </div>
+                            <div class="space-y-1">
+                                <div class="flex items-center justify-between text-[10px] text-slate-500">
+                                    <span id="firebase-storage-total-detail">O total será calculado ao puxar os UIDs.</span>
+                                    <span id="firebase-storage-total-percent" class="font-bold"></span>
+                                </div>
+                                <div class="h-2 bg-slate-100 rounded-full overflow-hidden">
+                                    <div id="firebase-storage-total-bar" class="h-full bg-amber-400 rounded-full transition-all" style="width: 0%"></div>
+                                </div>
+                            </div>
+                            <div id="firebase-storage-usage-list" class="grid grid-cols-1 md:grid-cols-2 gap-2.5 max-h-72 overflow-y-auto">
+                                <!-- Preenchido via JS -->
+                            </div>
+                        </div>
+
                         <!-- Entrada Manual de UID -->
                         <div class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end pt-2 border-t border-slate-100">
                             <div class="md:col-span-7">
@@ -2207,6 +2229,7 @@
         const CLOUD_PROFILES_INDEX = "perfis_cadastrados";
         const CLOUD_COLLECTION = "distribuidora_elinilson";
         const CLOUD_DOC_ID = "estado_principal_v1";
+        const FIRESTORE_MAX_DOCUMENT_BYTES = 1024 * 1024;
 
         // Identidade Visual & Multi-Ramo (Personalizável via Configuração)
         let brandVisualState = {
@@ -3088,7 +3111,11 @@
 
             const listEl = document.getElementById('firebase-registered-users-list');
             const countLabel = document.getElementById('firebase-users-count-label');
+            const usageListEl = document.getElementById('firebase-storage-usage-list');
+            const usageTotalLabel = document.getElementById('firebase-storage-total-label');
             if (countLabel) countLabel.textContent = 'Buscando usuários no Firebase...';
+            if (usageTotalLabel) usageTotalLabel.textContent = 'Calculando...';
+            if (usageListEl) usageListEl.textContent = '';
 
             try {
                 const db = firebase.firestore();
@@ -3116,6 +3143,7 @@
 
                 if (profiles.length === 0) {
                     listEl.innerHTML = `<p class="text-xs text-slate-500 col-span-full">Nenhum usuário cadastrado encontrado ainda.</p>`;
+                    await refreshFirebaseUserStorageUsage(db, profiles);
                     return;
                 }
 
@@ -3140,6 +3168,7 @@
                         </div>
                     `;
                 }).join('');
+                await refreshFirebaseUserStorageUsage(db, profiles);
             } catch (err) {
                 console.error('Erro ao puxar UIDs do Firebase:', err);
                 const isPermError = err && (err.code === 'permission-denied' || String(err.message || '').includes('permission'));
@@ -3163,6 +3192,98 @@
                     'error'
                 );
             }
+        }
+
+        async function refreshFirebaseUserStorageUsage(db, profiles) {
+            if (adminRole !== 'master') return;
+
+            const listEl = document.getElementById('firebase-storage-usage-list');
+            const totalLabel = document.getElementById('firebase-storage-total-label');
+            const totalDetail = document.getElementById('firebase-storage-total-detail');
+            const totalPercent = document.getElementById('firebase-storage-total-percent');
+            const totalBar = document.getElementById('firebase-storage-total-bar');
+            if (!listEl || !totalLabel || !totalDetail || !totalPercent || !totalBar) return;
+
+            const results = await Promise.all(profiles.map(async profile => {
+                try {
+                    const snapshot = await getUserCloudDocRef(db, profile.uid).get();
+                    if (!snapshot.exists) {
+                        return { uid: profile.uid, displayName: profile.displayName || 'Usuário', bytes: 0 };
+                    }
+
+                    const json = JSON.stringify(snapshot.data());
+                    if (json === undefined) throw new Error('Documento sem conteúdo serializável.');
+                    return {
+                        uid: profile.uid,
+                        displayName: profile.displayName || 'Usuário',
+                        bytes: new Blob([json]).size
+                    };
+                } catch (error) {
+                    console.warn(`Não foi possível estimar o espaço do UID ${profile.uid}:`, error);
+                    return {
+                        uid: profile.uid,
+                        displayName: profile.displayName || 'Usuário',
+                        error: error && error.code === 'permission-denied'
+                            ? 'Sem permissão de leitura'
+                            : 'Falha ao consultar'
+                    };
+                }
+            }));
+
+            const measured = results.filter(result => typeof result.bytes === 'number');
+            const failedCount = results.length - measured.length;
+            const totalBytes = measured.reduce((sum, result) => sum + result.bytes, 0);
+            const aggregateLimit = measured.length * FIRESTORE_MAX_DOCUMENT_BYTES;
+            const totalUsagePercent = aggregateLimit > 0 ? (totalBytes / aggregateLimit) * 100 : 0;
+
+            totalLabel.textContent = `${(totalBytes / 1024).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} KB no total`;
+            totalDetail.textContent = failedCount
+                ? `${measured.length} documento(s) medido(s); ${failedCount} sem acesso/consulta.`
+                : `${measured.length} documento(s) medido(s).`;
+            totalPercent.textContent = measured.length
+                ? `${totalUsagePercent.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% da capacidade agregada medida`
+                : '';
+            totalBar.style.width = `${Math.min(totalUsagePercent, 100)}%`;
+            totalBar.className = `h-full rounded-full transition-all ${totalUsagePercent >= 85 ? 'bg-red-500' : 'bg-amber-400'}`;
+
+            listEl.replaceChildren();
+            results.forEach(result => {
+                const row = document.createElement('div');
+                row.className = 'p-3 bg-slate-50 rounded-xl border border-slate-200 space-y-1.5';
+
+                const heading = document.createElement('div');
+                heading.className = 'flex items-center justify-between gap-2';
+                const identity = document.createElement('div');
+                identity.className = 'min-w-0';
+                const name = document.createElement('p');
+                name.className = 'text-[11px] font-extrabold text-slate-800 truncate';
+                name.textContent = result.displayName;
+                const uid = document.createElement('p');
+                uid.className = 'text-[10px] font-mono text-slate-500 truncate';
+                uid.textContent = `UID: ${result.uid}`;
+                identity.append(name, uid);
+                const usage = document.createElement('span');
+                usage.className = `text-[10px] font-black whitespace-nowrap ${result.error ? 'text-red-600' : 'text-slate-700'}`;
+                if (result.error) {
+                    usage.textContent = result.error;
+                } else {
+                    const percent = (result.bytes / FIRESTORE_MAX_DOCUMENT_BYTES) * 100;
+                    usage.textContent = `${(result.bytes / 1024).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} KB · ${percent.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
+                }
+                heading.append(identity, usage);
+                row.append(heading);
+
+                if (!result.error) {
+                    const progress = document.createElement('div');
+                    progress.className = 'h-1.5 bg-slate-200 rounded-full overflow-hidden';
+                    const bar = document.createElement('div');
+                    bar.className = `h-full rounded-full ${result.bytes / FIRESTORE_MAX_DOCUMENT_BYTES >= 0.85 ? 'bg-red-500' : 'bg-emerald-500'}`;
+                    bar.style.width = `${Math.min((result.bytes / FIRESTORE_MAX_DOCUMENT_BYTES) * 100, 100)}%`;
+                    progress.append(bar);
+                    row.append(progress);
+                }
+                listEl.append(row);
+            });
         }
 
         function selectAndLoadUidFromList(uid) {
