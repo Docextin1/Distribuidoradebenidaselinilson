@@ -2237,8 +2237,10 @@
         let firebaseUser = null;
         let activeCloudTargetUid = null;
         let firestoreUnsubscribe = null;
+        let cloudSyncGeneration = 0;
         let isApplyingRemoteSnapshot = false;
         let lastCloudSyncTimestamp = 0;
+        let lastCloudSaveErrorToastAt = 0;
         let lastCloudRecordSignatures = new Map();
         let cloudWriteQueue = Promise.resolve();
         const CLOUD_USERS_ROOT = "usuarios";
@@ -3136,12 +3138,10 @@
             lastCloudRecordSignatures = signatures;
         }
 
-        function combineCloudVolumeSnapshots(snapshot) {
-            const documents = [];
-            snapshot.forEach(doc => {
-                const volume = getCloudVolumeNumber(doc.id);
-                if (volume) documents.push({ volume, data: doc.data() || {} });
-            });
+        function combineCloudVolumeSnapshots(snapshotDocuments) {
+            const documents = snapshotDocuments
+                .map(doc => ({ volume: getCloudVolumeNumber(doc.id), data: doc.data || {} }))
+                .filter(doc => doc.volume);
             documents.sort((a, b) => a.volume - b.volume);
 
             const base = documents.find(doc => doc.volume === 1);
@@ -3167,6 +3167,37 @@
             });
             combined.updatedAtMs = latestTimestamp || Number(combined.updatedAtMs) || 0;
             return combined;
+        }
+
+        async function getExistingCloudVolumeDocuments(collectionRef) {
+            const baseSnapshot = await collectionRef.doc(CLOUD_DOC_ID).get();
+            if (!baseSnapshot.exists) return [];
+
+            const documents = [{ id: CLOUD_DOC_ID, data: baseSnapshot.data() || {} }];
+            const declaredCount = Math.max(1, Number(documents[0].data.volumeCount) || 1);
+            if (declaredCount > 1) {
+                const snapshots = await Promise.all(
+                    Array.from({ length: declaredCount - 1 }, (_, index) =>
+                        collectionRef.doc(`volume_${index + 2}`).get()
+                    )
+                );
+                snapshots.forEach((snapshot, index) => {
+                    if (snapshot.exists) {
+                        documents.push({
+                            id: `volume_${index + 2}`,
+                            data: snapshot.data() || {}
+                        });
+                    }
+                });
+            }
+
+            for (let volume = declaredCount + 1; ; volume += 1) {
+                const docId = `volume_${volume}`;
+                const snapshot = await collectionRef.doc(docId).get();
+                if (!snapshot.exists) break;
+                documents.push({ id: docId, data: snapshot.data() || {} });
+            }
+            return documents;
         }
 
         async function registerUserProfileInCloudIndex(user) {
@@ -3700,7 +3731,7 @@
             const existingByVolume = new Map();
             existingDocuments.forEach(doc => {
                 const volume = getCloudVolumeNumber(doc.id);
-                if (volume) existingByVolume.set(volume, doc.data() || {});
+                if (volume) existingByVolume.set(volume, doc.data || {});
             });
             const highestExistingVolume = Math.max(1, ...existingByVolume.keys());
             const timestamp = Math.max(Date.now(), lastCloudSyncTimestamp + 1);
@@ -3726,6 +3757,7 @@
                 document.products = [];
                 document.clients = [];
                 document.orderHistory = [];
+                if (volume === 1) document.volumeCount = highestExistingVolume;
                 volumes.set(volume, document);
             }
 
@@ -3784,6 +3816,7 @@
             });
 
             volumes.forEach((document, volume) => {
+                if (volume === 1) document.volumeCount = Math.max(...volumes.keys());
                 if (measureDocument(document) > CLOUD_VOLUME_MAX_BYTES) {
                     throw new Error(`O volume ${volume} excede o limite seguro de ${CLOUD_VOLUME_MAX_BYTES} bytes.`);
                 }
@@ -3795,25 +3828,48 @@
             if (!firebaseReady || !window.firebase || !firebase.firestore || !user) return;
             stopCloudRealtimeSync();
             lastCloudRecordSignatures = new Map();
+            lastCloudSyncTimestamp = 0;
 
             const effectiveUid = getEffectiveCloudUid() || user.uid;
             const db = firebase.firestore();
             const collectionRef = getUserCloudCollectionRef(db, effectiveUid);
+            const syncGeneration = cloudSyncGeneration;
+            const volumeDocuments = new Map();
+            const initializedVolumes = new Set();
+            const volumeUnsubscribes = new Map();
+            let expectedVolumeCount = 1;
+            let discoveryComplete = false;
+            let missingTargetReported = false;
 
-            firestoreUnsubscribe = collectionRef.onSnapshot((snapshot) => {
-                const remote = combineCloudVolumeSnapshots(snapshot);
-                if (!remote) {
+            const applySnapshotWhenReady = () => {
+                if (syncGeneration !== cloudSyncGeneration || !discoveryComplete) return;
+                for (let volume = 1; volume <= expectedVolumeCount; volume += 1) {
+                    if (!initializedVolumes.has(volume)) return;
+                }
+
+                if (!volumeDocuments.has(1)) {
                     if (effectiveUid !== user.uid) {
-                        showToast('Nenhum dado encontrado na nuvem para este UID.', 'info');
-                        return;
+                        if (!missingTargetReported) {
+                            showToast('Nenhum dado encontrado na nuvem para este UID.', 'info');
+                            missingTargetReported = true;
+                        }
+                    } else {
+                        pushStateToCloud(true);
                     }
-                    pushStateToCloud(true);
                     return;
                 }
 
-                if (remote.updatedAtMs && remote.updatedAtMs <= lastCloudSyncTimestamp) {
-                    return;
+                const baseData = volumeDocuments.get(1).data || {};
+                const baseTimestamp = Number(baseData.updatedAtMs) || 0;
+                if (Number(baseData.volumeCount) > 0) {
+                    for (let volume = 2; volume <= expectedVolumeCount; volume += 1) {
+                        const volumeData = volumeDocuments.get(volume)?.data;
+                        if (volumeData && (Number(volumeData.updatedAtMs) || 0) !== baseTimestamp) return;
+                    }
                 }
+
+                const remote = combineCloudVolumeSnapshots([...volumeDocuments.values()]);
+                if (!remote || (remote.updatedAtMs && remote.updatedAtMs <= lastCloudSyncTimestamp)) return;
 
                 isApplyingRemoteSnapshot = true;
                 try {
@@ -3825,15 +3881,71 @@
                 } finally {
                     isApplyingRemoteSnapshot = false;
                 }
-            }, (err) => {
-                console.warn('Aviso na escuta em tempo real Firestore:', err);
+            };
+
+            const watchVolume = volume => {
+                if (volumeUnsubscribes.has(volume)) return;
+                const docId = volume === 1 ? CLOUD_DOC_ID : `volume_${volume}`;
+                const unsubscribe = collectionRef.doc(docId).onSnapshot((docSnap) => {
+                    if (syncGeneration !== cloudSyncGeneration) return;
+                    initializedVolumes.add(volume);
+                    if (docSnap.exists) {
+                        const data = docSnap.data() || {};
+                        volumeDocuments.set(volume, { id: docId, data });
+                        if (volume === 1) {
+                            const declaredCount = Math.max(1, Number(data.volumeCount) || 1);
+                            if (declaredCount > expectedVolumeCount) {
+                                expectedVolumeCount = declaredCount;
+                                for (let nextVolume = 1; nextVolume <= expectedVolumeCount; nextVolume += 1) {
+                                    watchVolume(nextVolume);
+                                }
+                            }
+                        }
+                    } else {
+                        volumeDocuments.delete(volume);
+                    }
+                    applySnapshotWhenReady();
+                }, (err) => {
+                    console.warn(`Aviso na escuta do volume ${volume} no Firestore:`, err);
+                    if (err && err.code === 'permission-denied') {
+                        showToast('Permissão negada no Firestore para acessar este espaço na nuvem.', 'error');
+                    }
+                });
+                volumeUnsubscribes.set(volume, unsubscribe);
+            };
+
+            getExistingCloudVolumeDocuments(collectionRef).then(existingDocuments => {
+                if (syncGeneration !== cloudSyncGeneration) return;
+                existingDocuments.forEach(doc => volumeDocuments.set(
+                    getCloudVolumeNumber(doc.id),
+                    doc
+                ));
+                expectedVolumeCount = Math.max(
+                    1,
+                    ...existingDocuments.map(doc => getCloudVolumeNumber(doc.id) || 1)
+                );
+                discoveryComplete = true;
+                for (let volume = 1; volume <= expectedVolumeCount; volume += 1) {
+                    watchVolume(volume);
+                }
+                applySnapshotWhenReady();
+            }).catch(err => {
+                console.warn('Falha ao localizar volumes do Firestore:', err);
                 if (err && err.code === 'permission-denied') {
-                    showToast('Permissão negada no Firestore para acessar este espaço na nuvem.', 'error');
+                    showToast('Permissão negada no Firestore para consultar este espaço na nuvem.', 'error');
+                } else {
+                    showToast('Não foi possível carregar os documentos da nuvem.', 'error');
                 }
             });
+
+            firestoreUnsubscribe = () => {
+                volumeUnsubscribes.forEach(unsubscribe => unsubscribe());
+                volumeUnsubscribes.clear();
+            };
         }
 
         function stopCloudRealtimeSync() {
+            cloudSyncGeneration += 1;
             if (typeof firestoreUnsubscribe === 'function') {
                 firestoreUnsubscribe();
                 firestoreUnsubscribe = null;
@@ -3851,9 +3963,7 @@
                 try {
                     const db = firebase.firestore();
                     const collectionRef = getUserCloudCollectionRef(db, effectiveUid);
-                    const current = await collectionRef.get();
-                    const existingDocuments = [];
-                    current.forEach(doc => existingDocuments.push({ id: doc.id, data: doc.data() }));
+                    const existingDocuments = await getExistingCloudVolumeDocuments(collectionRef);
                     const { volumes, timestamp } = buildCloudVolumeWrites(payload, existingDocuments);
                     lastCloudSyncTimestamp = timestamp;
                     const writes = [...volumes.entries()];
@@ -3874,8 +3984,10 @@
                     }
                 } catch (err) {
                     console.warn('Falha ao sincronizar com nuvem Firestore:', err);
-                    if (!isSilent) {
-                        showToast(err.message || 'Não foi possível enviar para a nuvem. Verifique sua conexão ou regras do Firestore.', 'error');
+                    if (!isSilent || Date.now() - lastCloudSaveErrorToastAt > 10000) {
+                        lastCloudSaveErrorToastAt = Date.now();
+                        const details = err && err.code ? ` (${err.code})` : '';
+                        showToast(`Falha ao salvar na nuvem${details}. A alteração permanece apenas neste aparelho até sincronizar.`, 'error');
                     }
                 }
             });
