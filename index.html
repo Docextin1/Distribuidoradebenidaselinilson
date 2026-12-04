@@ -990,7 +990,7 @@
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-4">
                     <div class="bg-white p-4 rounded-2xl shadow-sm border border-slate-200/80">
                         <span class="text-[11px] font-bold uppercase tracking-wider text-slate-500 block">Faturamento Bruto</span>
                         <span id="rep-fin-gross" class="text-lg sm:text-xl font-black text-[#073442] mt-1 block">R$ 0,00</span>
@@ -1022,6 +1022,12 @@
                         <span class="text-[11px] font-bold uppercase tracking-wider text-red-800 block">Total a Receber</span>
                         <span id="rep-fin-pending" class="text-lg sm:text-xl font-black text-red-700 mt-1 block">R$ 0,00</span>
                         <span id="rep-fin-pending-count" class="text-[10px] text-red-700/80 font-medium mt-0.5 block">0 pedido(s) pendente(s)</span>
+                    </div>
+
+                    <div class="bg-sky-50/70 p-4 rounded-2xl shadow-sm border border-sky-200/80">
+                        <span class="text-[11px] font-bold uppercase tracking-wider text-sky-800 block">Valor do Estoque</span>
+                        <span id="rep-fin-stock-potential" class="text-lg sm:text-xl font-black text-sky-700 mt-1 block">R$ 0,00</span>
+                        <span class="text-[10px] text-sky-700/80 font-medium mt-0.5 block">Potencial de venda pelo preço unitário</span>
                     </div>
                 </div>
 
@@ -5236,6 +5242,11 @@
             });
 
             const pendingTotal = pendingOrders.reduce((s, o) => s + (Number(o.total) || 0), 0);
+            const stockSalePotential = products.reduce((total, product) => {
+                const quantity = Math.max(0, Number(product.qty) || 0);
+                const unitSalePrice = Math.max(0, Number(getUnitSalePrice(product)) || 0);
+                return total + (quantity * unitSalePrice);
+            }, 0);
             const netMarginPct = grossRevenue > 0 ? ((netProfit / grossRevenue) * 100).toFixed(1) : '0.0';
 
             document.getElementById('rep-fin-gross').textContent = formatCurrency(grossRevenue);
@@ -5245,6 +5256,7 @@
             document.getElementById('rep-fin-margin-badge').textContent = `${netMarginPct}%`;
             document.getElementById('rep-fin-pending').textContent = formatCurrency(pendingTotal);
             document.getElementById('rep-fin-pending-count').textContent = `${pendingOrders.length} pedido(s) pendente(s)`;
+            document.getElementById('rep-fin-stock-potential').textContent = formatCurrency(stockSalePotential);
 
             const barsContainer = document.getElementById('rep-fin-bars-chart');
             const maxBarBase = Math.max(grossRevenue, purchaseCost, serviceCost, Math.max(0, netProfit), 1);
