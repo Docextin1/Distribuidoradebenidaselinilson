@@ -858,10 +858,10 @@
             <div class="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-slate-200/70">
                 <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2 mb-4 pb-3 border-b border-slate-100">
                     <span class="p-2 bg-[#073442] text-amber-400 rounded-xl"><i data-lucide="user-plus" class="w-5 h-5"></i></span>
-                    Cadastrar Novo Cliente
+                    <span id="client-form-title">Cadastrar Novo Cliente</span>
                 </h2>
 
-                <form onsubmit="addClient(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-4">
+                <form id="client-form" onsubmit="addClient(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-4">
                     <div class="lg:col-span-3">
                         <label class="block text-xs font-bold text-slate-700 mb-1">Nome Completo *</label>
                         <input type="text" id="client-name" required placeholder="Ex: João da Silva" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#073442]">
@@ -877,15 +877,18 @@
                         <input type="text" id="client-phone" required placeholder="(98) 99999-9999" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#073442]">
                     </div>
 
-                    <div class="lg:col-span-3">
+                    <div class="lg:col-span-2">
                         <label class="block text-xs font-bold text-slate-700 mb-1">Endereço *</label>
                         <input type="text" id="client-address" required placeholder="Rua, Nº, Bairro" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm focus:outline-none focus:ring-2 focus:ring-[#073442]">
                     </div>
 
-                    <div class="lg:col-span-1 flex items-end">
-                        <button type="submit" class="w-full py-2.5 px-3 bg-[#073442] hover:bg-[#0b4659] text-white font-bold text-sm rounded-xl shadow-md transition flex items-center justify-center gap-1">
+                    <div class="lg:col-span-2 flex items-end gap-2">
+                        <button type="submit" class="flex-1 py-2.5 px-3 bg-[#073442] hover:bg-[#0b4659] text-white font-bold text-sm rounded-xl shadow-md transition flex items-center justify-center gap-1">
                             <i data-lucide="plus" class="w-4 h-4"></i>
-                            Salvar
+                            <span id="client-submit-label">Salvar</span>
+                        </button>
+                        <button type="button" id="client-cancel-edit-btn" onclick="cancelClientEdit()" class="hidden flex-1 py-2.5 px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold text-sm rounded-xl transition items-center justify-center">
+                            Cancelar
                         </button>
                     </div>
                 </form>
@@ -897,6 +900,9 @@
                         <i data-lucide="users" class="w-5 h-5 text-[#073442]"></i>
                         Carteira de Clientes Cadastrados
                     </h3>
+                    <span class="px-3 py-1.5 bg-emerald-50 border border-emerald-200 rounded-lg text-xs font-extrabold text-emerald-800">
+                        Cadastrados: <strong id="clientes-count">0</strong>
+                    </span>
                     <div class="relative w-full sm:w-72">
                         <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
                         <input type="text" id="clientes-search" oninput="renderClientes()" placeholder="Buscar cliente ou fantasia..." class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#073442]">
@@ -907,6 +913,7 @@
                     <table class="w-full text-left border-collapse">
                         <thead>
                             <tr class="bg-slate-50/90 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                                <th class="py-3.5 px-4">Código</th>
                                 <th class="py-3.5 px-4">Nome</th>
                                 <th class="py-3.5 px-4">Nome Fantasia</th>
                                 <th class="py-3.5 px-4">Telefone</th>
@@ -2208,9 +2215,10 @@
         ];
 
         let clients = [
-            { id: 1, name: "Carlos Eduardo Mendes", fantasy: "Bar e Petiscaria do Cadu", phone: "(98) 98812-3456", address: "Av. Principal, 450 - Centro" },
-            { id: 2, name: "Mariana Costa Souza", fantasy: "Conveniência Estrela", phone: "(98) 99123-7890", address: "Rua das Flores, 120 - Cohama" }
+            { id: 1, code: 1, name: "Carlos Eduardo Mendes", fantasy: "Bar e Petiscaria do Cadu", phone: "(98) 98812-3456", address: "Av. Principal, 450 - Centro" },
+            { id: 2, code: 2, name: "Mariana Costa Souza", fantasy: "Conveniência Estrela", phone: "(98) 99123-7890", address: "Rua das Flores, 120 - Cohama" }
         ];
+        let editingClientId = null;
 
         let orderHistory = [];
         let cart = [];
@@ -4942,6 +4950,40 @@
         // =========================================================================
         // ABA 4: CLIENTES
         // =========================================================================
+        function ensureClientCodes() {
+            const usedCodes = new Set();
+            let nextCode = 1;
+
+            clients.forEach(client => {
+                const code = Number(client.code);
+                if (!Number.isInteger(code) || code < 1 || usedCodes.has(code)) {
+                    while (usedCodes.has(nextCode)) nextCode++;
+                    client.code = nextCode++;
+                }
+                usedCodes.add(Number(client.code));
+            });
+        }
+
+        function setClientFormMode(isEditing) {
+            document.getElementById('client-form-title').textContent = isEditing
+                ? 'Editar Cadastro de Cliente'
+                : 'Cadastrar Novo Cliente';
+            document.getElementById('client-submit-label').textContent = isEditing
+                ? 'Atualizar'
+                : 'Salvar';
+            document.getElementById('client-cancel-edit-btn').style.display = isEditing ? 'flex' : 'none';
+        }
+
+        function resetClientForm() {
+            editingClientId = null;
+            document.getElementById('client-form').reset();
+            setClientFormMode(false);
+        }
+
+        function cancelClientEdit() {
+            resetClientForm();
+        }
+
         function addClient(e) {
             e.preventDefault();
             const name = document.getElementById('client-name').value.trim();
@@ -4951,18 +4993,57 @@
 
             if (!name || !phone || !address) return;
 
+            ensureClientCodes();
+            if (editingClientId !== null) {
+                const client = clients.find(c => c.id === editingClientId);
+                if (!client) {
+                    resetClientForm();
+                    showToast('Não foi possível localizar o cliente para edição.', 'error');
+                    return;
+                }
+
+                client.name = name;
+                client.fantasy = fantasy;
+                client.phone = phone;
+                client.address = address;
+                resetClientForm();
+                renderClientes();
+                saveSystemState();
+                showToast(`Cadastro do cliente "${name}" atualizado!`, 'success');
+                return;
+            }
+
+            const nextCode = clients.reduce((max, client) => Math.max(max, Number(client.code) || 0), 0) + 1;
             clients.unshift({
                 id: Date.now(),
+                code: nextCode,
                 name,
                 fantasy,
                 phone,
                 address
             });
 
-            e.target.reset();
+            resetClientForm();
             renderClientes();
             saveSystemState();
-            showToast(`Cliente "${name}" cadastrado com sucesso!`, 'success');
+            showToast(`Cliente "${name}" cadastrado com o código ${nextCode}!`, 'success');
+        }
+
+        function editClient(code) {
+            ensureClientCodes();
+            const client = clients.find(c => Number(c.code) === Number(code));
+            if (!client) {
+                showToast('Não foi possível localizar o cliente para edição.', 'error');
+                return;
+            }
+
+            editingClientId = client.id;
+            document.getElementById('client-name').value = client.name || '';
+            document.getElementById('client-fantasy').value = client.fantasy || '';
+            document.getElementById('client-phone').value = client.phone || '';
+            document.getElementById('client-address').value = client.address || '';
+            setClientFormMode(true);
+            document.getElementById('client-form').scrollIntoView({ behavior: 'smooth', block: 'center' });
         }
 
         function deleteClient(id, name) {
@@ -4986,10 +5067,13 @@
         }
 
         function renderClientes() {
+            ensureClientCodes();
             const tbody = document.getElementById('clientes-table-body');
             const search = normalizeText(document.getElementById('clientes-search').value);
+            document.getElementById('clientes-count').textContent = clients.length;
 
             const filtered = clients.filter(c =>
+                String(c.code).includes(search) ||
                 normalizeText(c.name).includes(search) ||
                 normalizeText(c.fantasy).includes(search) ||
                 normalizeText(c.phone).includes(search) ||
@@ -4997,12 +5081,13 @@
             );
 
             if (filtered.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="5" class="py-8 text-center text-slate-400 text-xs">Nenhum cliente encontrado.</td></tr>`;
+                tbody.innerHTML = `<tr><td colspan="6" class="py-8 text-center text-slate-400 text-xs">Nenhum cliente encontrado.</td></tr>`;
                 return;
             }
 
             tbody.innerHTML = filtered.map(c => `
                 <tr class="hover:bg-slate-50/80 transition">
+                    <td class="py-3 px-4"><span class="px-2 py-1 bg-slate-100 rounded-md text-xs font-extrabold text-slate-600">${c.code}</span></td>
                     <td class="py-3 px-4 font-bold text-slate-900">${c.name}</td>
                     <td class="py-3 px-4 text-xs font-semibold text-amber-800">${c.fantasy || '<span class="text-slate-400 font-normal">—</span>'}</td>
                     <td class="py-3 px-4 text-xs font-semibold text-slate-700 whitespace-nowrap">${c.phone}</td>
@@ -5012,6 +5097,9 @@
                             <button onclick="launchOrderForClient('${c.name.replace(/'/g, "\\'")}', '${(c.fantasy || '').replace(/'/g, "\\'")}')" class="px-2.5 py-1.5 bg-[#073442] hover:bg-[#0b4659] text-white text-xs font-bold rounded-lg transition inline-flex items-center gap-1" title="Iniciar venda no PDV para este cliente">
                                 <i data-lucide="shopping-cart" class="w-3.5 h-3.5"></i>
                                 Vender
+                            </button>
+                            <button onclick="editClient(${Number(c.code)})" class="p-1.5 text-slate-400 hover:text-[#073442] hover:bg-slate-100 rounded-lg transition" title="Editar cadastro do cliente">
+                                <i data-lucide="pencil" class="w-4 h-4"></i>
                             </button>
                             <button onclick="deleteClient(${c.id}, '${c.name.replace(/'/g, "\\'")}')" class="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition" title="Excluir cliente">
                                 <i data-lucide="trash-2" class="w-4 h-4"></i>
@@ -6376,6 +6464,7 @@ Retorne EXCLUSIVAMENTE um JSON válido com a estrutura:
                     const existing = products.find(p => p.code === item.matchedCode);
                     if (existing) {
                         existing.qty += totalUnitsToAdd;
+                        existing.masterQty = item.multiplier;
                         if (effectiveUnitPurchase > 0) {
                             existing.purchasePrice = effectiveUnitPurchase;
                         }
@@ -6390,7 +6479,7 @@ Retorne EXCLUSIVAMENTE um JSON válido com a estrutura:
                     name: item.name,
                     category: item.category,
                     qty: totalUnitsToAdd,
-                    masterQty: item.multiplier > 1 ? item.multiplier : 12,
+                    masterQty: item.multiplier,
                     purchasePrice: effectiveUnitPurchase > 0 ? effectiveUnitPurchase : 1.00,
                     profitPercent: 35,
                     image: null
