@@ -6014,7 +6014,23 @@
                 .replace(/^```(?:json)?\s*/i, '')
                 .replace(/\s*```$/i, '')
                 .trim();
-            return JSON.parse(cleaned || '{}');
+            if (!cleaned || cleaned === 'undefined') {
+                throw new Error('GEMINI_EMPTY_RESPONSE');
+            }
+
+            let parsed;
+            try {
+                parsed = JSON.parse(cleaned);
+            } catch (err) {
+                const parseError = new Error('GEMINI_INVALID_RESPONSE');
+                parseError.cause = err;
+                throw parseError;
+            }
+
+            if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || !Array.isArray(parsed.items)) {
+                throw new Error('GEMINI_INVALID_RESPONSE');
+            }
+            return parsed;
         }
 
         function fileToBase64(file) {
@@ -6339,9 +6355,9 @@ Retorne EXCLUSIVAMENTE um JSON válido com a estrutura:
                     }
 
                     const result = await response.json();
-                    const rawJsonText = result.candidates?.[0]?.content?.parts?.[0]?.text || '{"items":[]}';
+                    const rawJsonText = result.candidates?.[0]?.content?.parts?.[0]?.text;
                     const parsed = extractCleanJsonFromGemini(rawJsonText);
-                    if (Array.isArray(parsed.items)) allExtractedItems.push(...parsed.items);
+                    allExtractedItems.push(...parsed.items);
                 }
 
                 const parsed = { items: mergeInvoiceExtractedItems(allExtractedItems) };
@@ -6388,6 +6404,10 @@ Retorne EXCLUSIVAMENTE um JSON válido com a estrutura:
                     showToast('Chave API inválida ou ausente. Configure sua chave Gemini na aba Configuração.', 'error');
                 } else if (errMsg.includes('HTTP 429')) {
                     showToast('Limite de requisições da API Gemini atingido. Aguarde alguns segundos e tente novamente.', 'error');
+                } else if (errMsg.includes('GEMINI_EMPTY_RESPONSE')) {
+                    showToast('O Gemini não retornou conteúdo para a nota. Tente novamente ou use uma imagem mais nítida.', 'error');
+                } else if (errMsg.includes('GEMINI_INVALID_RESPONSE')) {
+                    showToast('O Gemini retornou uma resposta fora do formato esperado. Tente novamente.', 'error');
                 } else {
                     showToast('Erro ao processar a nota fiscal. Verifique sua conexão ou formato do arquivo.', 'error');
                 }
