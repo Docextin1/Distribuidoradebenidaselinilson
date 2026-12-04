@@ -39,6 +39,20 @@
         .font-display {
             font-family: 'Montserrat', sans-serif;
         }
+        #receipt-logo-wrapper {
+            width: 100%;
+            min-height: 112px;
+            align-items: center;
+            justify-content: center;
+        }
+        #receipt-logo-wrapper svg {
+            display: block;
+            width: auto !important;
+            height: auto !important;
+            max-width: 170px !important;
+            max-height: 112px !important;
+            margin: 0 auto !important;
+        }
         /* Animação suave para troca de abas */
         .tab-content, .report-subtab-content {
             animation: fadeIn 0.25s ease-out;
@@ -4765,8 +4779,47 @@
 
             const origText = btnLabel.textContent;
             btnLabel.textContent = 'Gerando imagem...';
+            const receiptSvg = targetEl.querySelector('#receipt-logo-wrapper svg');
+            let rasterizedLogo = null;
 
             try {
+                if (receiptSvg) {
+                    const logoRect = receiptSvg.getBoundingClientRect();
+                    const svgBlob = new Blob(
+                        [new XMLSerializer().serializeToString(receiptSvg)],
+                        { type: 'image/svg+xml;charset=utf-8' }
+                    );
+                    const svgUrl = URL.createObjectURL(svgBlob);
+                    let logoPng;
+
+                    try {
+                        const svgImage = new Image();
+                        const svgImageLoaded = new Promise((resolve, reject) => {
+                            svgImage.onload = resolve;
+                            svgImage.onerror = () => reject(new Error('Não foi possível rasterizar a logo SVG.'));
+                        });
+                        svgImage.src = svgUrl;
+                        await svgImageLoaded;
+
+                        const logoCanvas = document.createElement('canvas');
+                        logoCanvas.width = Math.ceil(logoRect.width * 3);
+                        logoCanvas.height = Math.ceil(logoRect.height * 3);
+                        const logoContext = logoCanvas.getContext('2d');
+                        if (!logoContext) throw new Error('Não foi possível criar o canvas da logo.');
+
+                        logoContext.drawImage(svgImage, 0, 0, logoCanvas.width, logoCanvas.height);
+                        logoPng = logoCanvas.toDataURL('image/png');
+                    } finally {
+                        URL.revokeObjectURL(svgUrl);
+                    }
+
+                    rasterizedLogo = document.createElement('img');
+                    rasterizedLogo.src = logoPng;
+                    rasterizedLogo.alt = 'Logo';
+                    rasterizedLogo.style.cssText = `display:block;width:${logoRect.width}px;height:${logoRect.height}px;object-fit:contain;margin:0 auto`;
+                    receiptSvg.replaceWith(rasterizedLogo);
+                }
+
                 const canvas = await html2canvas(targetEl, {
                     scale: 2.5,
                     backgroundColor: '#ffffff',
@@ -4802,6 +4855,7 @@
                     showToast('Não foi possível gerar a imagem do comprovante.', 'error');
                 }
             } finally {
+                if (rasterizedLogo?.isConnected) rasterizedLogo.replaceWith(receiptSvg);
                 btnLabel.textContent = origText;
             }
         }
