@@ -1984,7 +1984,7 @@
                             <div class="flex flex-wrap items-center justify-between gap-2">
                                 <div>
                                     <h4 class="text-xs font-extrabold text-slate-800">Uso estimado do espaço por UID</h4>
-                                    <p class="text-[10px] text-slate-500 mt-0.5">Estimativa do documento principal do Firestore em JSON UTF-8; não inclui arquivos do Firebase Storage. O limite de 1 MiB é por documento, não o limite total do projeto. Cada atualização faz uma leitura por UID.</p>
+                                    <p class="text-[10px] text-slate-500 mt-0.5">Estimativa dos volumes do Firestore em JSON UTF-8; cada volume é limitado a 950 KB para manter margem abaixo de 1 MiB. Não inclui arquivos do Firebase Storage. Cada atualização faz uma leitura por UID.</p>
                                 </div>
                                 <span id="firebase-storage-total-label" class="text-xs font-black text-slate-700">Aguardando consulta</span>
                             </div>
@@ -2239,11 +2239,14 @@
         let firestoreUnsubscribe = null;
         let isApplyingRemoteSnapshot = false;
         let lastCloudSyncTimestamp = 0;
+        let lastCloudRecordSignatures = new Map();
+        let cloudWriteQueue = Promise.resolve();
         const CLOUD_USERS_ROOT = "usuarios";
         const CLOUD_PROFILES_INDEX = "perfis_cadastrados";
         const CLOUD_COLLECTION = "distribuidora_elinilson";
         const CLOUD_DOC_ID = "estado_principal_v1";
         const FIRESTORE_MAX_DOCUMENT_BYTES = 1024 * 1024;
+        const CLOUD_VOLUME_MAX_BYTES = 950 * 1024;
 
         // Identidade Visual & Multi-Ramo (Personalizável via Configuração)
         let brandVisualState = {
@@ -3095,6 +3098,77 @@
                 .doc(CLOUD_DOC_ID);
         }
 
+        function getUserCloudCollectionRef(db, uid) {
+            return db
+                .collection(CLOUD_USERS_ROOT)
+                .doc(uid)
+                .collection(CLOUD_COLLECTION);
+        }
+
+        function getCloudVolumeNumber(docId) {
+            if (docId === CLOUD_DOC_ID) return 1;
+            const match = /^volume_(\d+)$/.exec(docId);
+            return match ? Number(match[1]) : null;
+        }
+
+        function getCloudRecordKey(type, record) {
+            const id = type === 'products'
+                ? record.code
+                : type === 'clients'
+                    ? (record.id ?? record.code)
+                    : (record.id ?? record.orderNumber);
+            return id === undefined || id === null ? null : `${type}:${id}`;
+        }
+
+        function getCloudRecordSignature(record) {
+            const { _vol, ...stableRecord } = record;
+            return JSON.stringify(stableRecord);
+        }
+
+        function updateCloudRecordSignatures(state) {
+            const signatures = new Map();
+            ['products', 'clients', 'orderHistory'].forEach(type => {
+                (state[type] || []).forEach(record => {
+                    const key = getCloudRecordKey(type, record);
+                    if (key) signatures.set(key, getCloudRecordSignature(record));
+                });
+            });
+            lastCloudRecordSignatures = signatures;
+        }
+
+        function combineCloudVolumeSnapshots(snapshot) {
+            const documents = [];
+            snapshot.forEach(doc => {
+                const volume = getCloudVolumeNumber(doc.id);
+                if (volume) documents.push({ volume, data: doc.data() || {} });
+            });
+            documents.sort((a, b) => a.volume - b.volume);
+
+            const base = documents.find(doc => doc.volume === 1);
+            if (!base) return null;
+
+            const combined = { ...base.data };
+            const latestTimestamp = documents.reduce((latest, doc) =>
+                Math.max(latest, Number(doc.data.updatedAtMs) || 0), 0);
+            ['products', 'clients', 'orderHistory'].forEach(type => {
+                const records = new Map();
+                const unkeyed = [];
+                documents.forEach(({ volume, data }) => {
+                    if (!Array.isArray(data[type])) return;
+                    data[type].forEach(record => {
+                        if (!record || typeof record !== 'object') return;
+                        const item = { ...record, _vol: Number(record._vol) || volume };
+                        const key = getCloudRecordKey(type, item);
+                        if (key) records.set(key, item);
+                        else unkeyed.push(item);
+                    });
+                });
+                combined[type] = [...records.values(), ...unkeyed];
+            });
+            combined.updatedAtMs = latestTimestamp || Number(combined.updatedAtMs) || 0;
+            return combined;
+        }
+
         async function registerUserProfileInCloudIndex(user) {
             if (!firebaseReady || !window.firebase || !firebase.firestore || !user) return;
             try {
@@ -3220,17 +3294,21 @@
 
             const results = await Promise.all(profiles.map(async profile => {
                 try {
-                    const snapshot = await getUserCloudDocRef(db, profile.uid).get();
-                    if (!snapshot.exists) {
-                        return { uid: profile.uid, displayName: profile.displayName || 'Usuário', bytes: 0 };
-                    }
-
-                    const json = JSON.stringify(snapshot.data());
-                    if (json === undefined) throw new Error('Documento sem conteúdo serializável.');
+                    const snapshot = await getUserCloudCollectionRef(db, profile.uid).get();
+                    const volumes = [];
+                    snapshot.forEach(doc => {
+                        const volume = getCloudVolumeNumber(doc.id);
+                        if (!volume) return;
+                        const json = JSON.stringify(doc.data());
+                        if (json === undefined) throw new Error(`Volume ${volume} sem conteúdo serializável.`);
+                        volumes.push({ number: volume, bytes: new Blob([json]).size });
+                    });
+                    volumes.sort((a, b) => a.number - b.number);
                     return {
                         uid: profile.uid,
                         displayName: profile.displayName || 'Usuário',
-                        bytes: new Blob([json]).size
+                        volumes,
+                        bytes: volumes.reduce((total, volume) => total + volume.bytes, 0)
                     };
                 } catch (error) {
                     console.warn(`Não foi possível estimar o espaço do UID ${profile.uid}:`, error);
@@ -3247,18 +3325,19 @@
             const measured = results.filter(result => typeof result.bytes === 'number');
             const failedCount = results.length - measured.length;
             const totalBytes = measured.reduce((sum, result) => sum + result.bytes, 0);
-            const aggregateLimit = measured.length * FIRESTORE_MAX_DOCUMENT_BYTES;
+            const measuredVolumeCount = measured.reduce((sum, result) => sum + result.volumes.length, 0);
+            const aggregateLimit = measuredVolumeCount * CLOUD_VOLUME_MAX_BYTES;
             const totalUsagePercent = aggregateLimit > 0 ? (totalBytes / aggregateLimit) * 100 : 0;
 
             totalLabel.textContent = `${(totalBytes / 1024).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} KB no total`;
             totalDetail.textContent = failedCount
-                ? `${measured.length} documento(s) medido(s); ${failedCount} sem acesso/consulta.`
-                : `${measured.length} documento(s) medido(s).`;
+                ? `${measuredVolumeCount} volume(s) medido(s); ${failedCount} sem acesso/consulta.`
+                : `${measuredVolumeCount} volume(s) medido(s).`;
             totalPercent.textContent = measured.length
-                ? `${totalUsagePercent.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% da capacidade agregada medida`
+                ? `${totalUsagePercent.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}% do teto agregado de 950 KB por volume`
                 : '';
             totalBar.style.width = `${Math.min(totalUsagePercent, 100)}%`;
-            totalBar.className = `h-full rounded-full transition-all ${totalUsagePercent >= 85 ? 'bg-red-500' : 'bg-amber-400'}`;
+            totalBar.className = `h-full rounded-full transition-all ${totalUsagePercent > 92 ? 'bg-red-500' : totalUsagePercent >= 75 ? 'bg-amber-400' : 'bg-emerald-500'}`;
 
             listEl.replaceChildren();
             results.forEach(result => {
@@ -3281,20 +3360,34 @@
                 if (result.error) {
                     usage.textContent = result.error;
                 } else {
-                    const percent = (result.bytes / FIRESTORE_MAX_DOCUMENT_BYTES) * 100;
-                    usage.textContent = `${(result.bytes / 1024).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} KB · ${percent.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%`;
+                    usage.textContent = `${result.volumes.length} volume(s) na nuvem`;
                 }
                 heading.append(identity, usage);
                 row.append(heading);
 
-                if (!result.error) {
-                    const progress = document.createElement('div');
-                    progress.className = 'h-1.5 bg-slate-200 rounded-full overflow-hidden';
-                    const bar = document.createElement('div');
-                    bar.className = `h-full rounded-full ${result.bytes / FIRESTORE_MAX_DOCUMENT_BYTES >= 0.85 ? 'bg-red-500' : 'bg-emerald-500'}`;
-                    bar.style.width = `${Math.min((result.bytes / FIRESTORE_MAX_DOCUMENT_BYTES) * 100, 100)}%`;
-                    progress.append(bar);
-                    row.append(progress);
+                if (!result.error && result.volumes.length) {
+                    result.volumes.forEach(volume => {
+                        const percent = (volume.bytes / CLOUD_VOLUME_MAX_BYTES) * 100;
+                        const detail = document.createElement('div');
+                        detail.className = 'flex items-center justify-between gap-2 text-[10px] text-slate-600';
+                        const label = document.createElement('span');
+                        label.textContent = `Vol. ${volume.number}: ${(volume.bytes / 1024).toLocaleString('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} KB / 950 KB (${percent.toLocaleString('pt-BR', { maximumFractionDigits: 1 })}%)`;
+                        detail.append(label);
+                        row.append(detail);
+
+                        const progress = document.createElement('div');
+                        progress.className = 'h-1.5 bg-slate-200 rounded-full overflow-hidden';
+                        const bar = document.createElement('div');
+                        bar.className = `h-full rounded-full ${percent > 92 ? 'bg-red-500' : percent >= 75 ? 'bg-amber-400' : 'bg-emerald-500'}`;
+                        bar.style.width = `${Math.min(percent, 100)}%`;
+                        progress.append(bar);
+                        row.append(progress);
+                    });
+                } else if (!result.error) {
+                    const empty = document.createElement('p');
+                    empty.className = 'text-[10px] text-slate-500';
+                    empty.textContent = 'Nenhum volume salvo na nuvem.';
+                    row.append(empty);
                 }
                 listEl.append(row);
             });
@@ -3603,16 +3696,113 @@
             };
         }
 
+        function buildCloudVolumeWrites(payload, existingDocuments) {
+            const existingByVolume = new Map();
+            existingDocuments.forEach(doc => {
+                const volume = getCloudVolumeNumber(doc.id);
+                if (volume) existingByVolume.set(volume, doc.data() || {});
+            });
+            const highestExistingVolume = Math.max(1, ...existingByVolume.keys());
+            const timestamp = Math.max(Date.now(), lastCloudSyncTimestamp + 1);
+            const volumes = new Map();
+
+            for (let volume = 1; volume <= highestExistingVolume; volume += 1) {
+                const existing = existingByVolume.get(volume) || {};
+                const document = { ...existing };
+                ['products', 'clients', 'orderHistory'].forEach(type => delete document[type]);
+                document.version = payload.version;
+                document.ownerUid = payload.ownerUid;
+                document.updatedAtMs = timestamp;
+                document.savedAt = payload.savedAt;
+                document.updatedByEmail = payload.updatedByEmail;
+                document.updatedByUid = payload.updatedByUid;
+                if (volume === 1) {
+                    [
+                        'customGeminiApiKey', 'costOverheadPercent', 'nextSequenceCode',
+                        'nextOrderNumber', 'totalSalesToday', 'brandVisualState',
+                        'businessProfile', 'bannerThemeState', 'tabVisibility'
+                    ].forEach(key => { document[key] = payload[key]; });
+                }
+                document.products = [];
+                document.clients = [];
+                document.orderHistory = [];
+                volumes.set(volume, document);
+            }
+
+            const measureDocument = document => new Blob([JSON.stringify(document)]).size;
+            const getVolumeDocument = volume => {
+                if (!volumes.has(volume)) {
+                    const document = { ...(existingByVolume.get(volume) || {}) };
+                    ['products', 'clients', 'orderHistory'].forEach(type => delete document[type]);
+                    document.version = payload.version;
+                    document.ownerUid = payload.ownerUid;
+                    document.updatedAtMs = timestamp;
+                    document.savedAt = payload.savedAt;
+                    document.updatedByEmail = payload.updatedByEmail;
+                    document.updatedByUid = payload.updatedByUid;
+                    document.products = [];
+                    document.clients = [];
+                    document.orderHistory = [];
+                    volumes.set(volume, document);
+                }
+                return volumes.get(volume);
+            };
+
+            ['products', 'clients', 'orderHistory'].forEach(type => {
+                (payload[type] || []).forEach(record => {
+                    const item = { ...record };
+                    const key = getCloudRecordKey(type, item);
+                    const signature = getCloudRecordSignature(item);
+                    const previousSignature = key ? lastCloudRecordSignatures.get(key) : undefined;
+                    let volume = Number(item._vol) || 1;
+                    if (lastCloudRecordSignatures.size && (
+                        !previousSignature || previousSignature !== signature
+                    )) {
+                        volume = highestExistingVolume;
+                    }
+
+                    while (true) {
+                        item._vol = volume;
+                        const document = getVolumeDocument(volume);
+                        document[type].push(item);
+                        if (measureDocument(document) <= CLOUD_VOLUME_MAX_BYTES) break;
+                        document[type].pop();
+                        const hasExistingRecords = ['products', 'clients', 'orderHistory']
+                            .some(recordType => document[recordType].length > 0);
+                        if (!hasExistingRecords) {
+                            document[type].push(item);
+                            const singleItemFits = measureDocument(document) <= CLOUD_VOLUME_MAX_BYTES;
+                            document[type].pop();
+                            if (!singleItemFits) {
+                                throw new Error(`O registro ${key || type} excede o limite seguro de ${CLOUD_VOLUME_MAX_BYTES} bytes.`);
+                            }
+                        }
+                        volume += 1;
+                    }
+                    record._vol = volume;
+                });
+            });
+
+            volumes.forEach((document, volume) => {
+                if (measureDocument(document) > CLOUD_VOLUME_MAX_BYTES) {
+                    throw new Error(`O volume ${volume} excede o limite seguro de ${CLOUD_VOLUME_MAX_BYTES} bytes.`);
+                }
+            });
+            return { volumes, timestamp };
+        }
+
         function startCloudRealtimeSync(user) {
             if (!firebaseReady || !window.firebase || !firebase.firestore || !user) return;
             stopCloudRealtimeSync();
+            lastCloudRecordSignatures = new Map();
 
             const effectiveUid = getEffectiveCloudUid() || user.uid;
             const db = firebase.firestore();
-            const docRef = getUserCloudDocRef(db, effectiveUid);
+            const collectionRef = getUserCloudCollectionRef(db, effectiveUid);
 
-            firestoreUnsubscribe = docRef.onSnapshot((docSnap) => {
-                if (!docSnap.exists) {
+            firestoreUnsubscribe = collectionRef.onSnapshot((snapshot) => {
+                const remote = combineCloudVolumeSnapshots(snapshot);
+                if (!remote) {
                     if (effectiveUid !== user.uid) {
                         showToast('Nenhum dado encontrado na nuvem para este UID.', 'info');
                         return;
@@ -3620,9 +3810,6 @@
                     pushStateToCloud(true);
                     return;
                 }
-
-                const remote = docSnap.data();
-                if (!remote) return;
 
                 if (remote.updatedAtMs && remote.updatedAtMs <= lastCloudSyncTimestamp) {
                     return;
@@ -3632,6 +3819,7 @@
                 try {
                     lastCloudSyncTimestamp = remote.updatedAtMs || Date.now();
                     applyLoadedStateObject(remote);
+                    updateCloudRecordSignatures(buildCurrentStatePayload());
                     localStorage.setItem(STORAGE_KEY, JSON.stringify(remote));
                     refreshAllViewsAfterSync();
                 } finally {
@@ -3658,24 +3846,40 @@
 
             const effectiveUid = getEffectiveCloudUid();
             if (!effectiveUid) return;
-
-            try {
-                const db = firebase.firestore();
-                const payload = buildCurrentStatePayload();
-                lastCloudSyncTimestamp = payload.updatedAtMs;
-                await getUserCloudDocRef(db, effectiveUid).set(payload);
-                if (effectiveUid === firebaseUser.uid) {
-                    registerUserProfileInCloudIndex(firebaseUser);
+            const payload = buildCurrentStatePayload();
+            cloudWriteQueue = cloudWriteQueue.then(async () => {
+                try {
+                    const db = firebase.firestore();
+                    const collectionRef = getUserCloudCollectionRef(db, effectiveUid);
+                    const current = await collectionRef.get();
+                    const existingDocuments = [];
+                    current.forEach(doc => existingDocuments.push({ id: doc.id, data: doc.data() }));
+                    const { volumes, timestamp } = buildCloudVolumeWrites(payload, existingDocuments);
+                    lastCloudSyncTimestamp = timestamp;
+                    const writes = [...volumes.entries()];
+                    for (let offset = 0; offset < writes.length; offset += 400) {
+                        const batch = db.batch();
+                        writes.slice(offset, offset + 400).forEach(([volume, document]) => {
+                            const docId = volume === 1 ? CLOUD_DOC_ID : `volume_${volume}`;
+                            batch.set(collectionRef.doc(docId), document);
+                        });
+                        await batch.commit();
+                    }
+                    updateCloudRecordSignatures(payload);
+                    if (effectiveUid === firebaseUser.uid) {
+                        registerUserProfileInCloudIndex(firebaseUser);
+                    }
+                    if (!isSilent) {
+                        showToast('Dados enviados e sincronizados na nuvem com sucesso!', 'success');
+                    }
+                } catch (err) {
+                    console.warn('Falha ao sincronizar com nuvem Firestore:', err);
+                    if (!isSilent) {
+                        showToast(err.message || 'Não foi possível enviar para a nuvem. Verifique sua conexão ou regras do Firestore.', 'error');
+                    }
                 }
-                if (!isSilent) {
-                    showToast('Dados enviados e sincronizados na nuvem com sucesso!', 'success');
-                }
-            } catch (err) {
-                console.warn('Falha ao sincronizar com nuvem Firestore:', err);
-                if (!isSilent) {
-                    showToast('Não foi possível enviar para a nuvem. Verifique sua conexão ou regras do Firestore.', 'error');
-                }
-            }
+            });
+            await cloudWriteQueue;
         }
 
         function forcePushLocalToCloud() {
@@ -4785,8 +4989,14 @@
             try {
                 if (receiptSvg) {
                     const logoRect = receiptSvg.getBoundingClientRect();
+                    const svgViewBox = receiptSvg.viewBox.baseVal;
+                    const sourceWidth = svgViewBox.width || Number(receiptSvg.getAttribute('width')) || logoRect.width;
+                    const sourceHeight = svgViewBox.height || Number(receiptSvg.getAttribute('height')) || logoRect.height;
+                    const svgClone = receiptSvg.cloneNode(true);
+                    svgClone.setAttribute('width', String(sourceWidth));
+                    svgClone.setAttribute('height', String(sourceHeight));
                     const svgBlob = new Blob(
-                        [new XMLSerializer().serializeToString(receiptSvg)],
+                        [new XMLSerializer().serializeToString(svgClone)],
                         { type: 'image/svg+xml;charset=utf-8' }
                     );
                     const svgUrl = URL.createObjectURL(svgBlob);
@@ -4802,22 +5012,36 @@
                         await svgImageLoaded;
 
                         const logoCanvas = document.createElement('canvas');
-                        logoCanvas.width = Math.ceil(logoRect.width * 3);
-                        logoCanvas.height = Math.ceil(logoRect.height * 3);
+                        logoCanvas.width = 510;
+                        logoCanvas.height = 336;
                         const logoContext = logoCanvas.getContext('2d');
                         if (!logoContext) throw new Error('Não foi possível criar o canvas da logo.');
 
-                        logoContext.drawImage(svgImage, 0, 0, logoCanvas.width, logoCanvas.height);
+                        const scale = Math.min(logoCanvas.width / sourceWidth, logoCanvas.height / sourceHeight);
+                        const drawWidth = sourceWidth * scale;
+                        const drawHeight = sourceHeight * scale;
+                        logoContext.drawImage(
+                            svgImage,
+                            (logoCanvas.width - drawWidth) / 2,
+                            (logoCanvas.height - drawHeight) / 2,
+                            drawWidth,
+                            drawHeight
+                        );
                         logoPng = logoCanvas.toDataURL('image/png');
                     } finally {
                         URL.revokeObjectURL(svgUrl);
                     }
 
                     rasterizedLogo = document.createElement('img');
-                    rasterizedLogo.src = logoPng;
                     rasterizedLogo.alt = 'Logo';
                     rasterizedLogo.style.cssText = `display:block;width:${logoRect.width}px;height:${logoRect.height}px;object-fit:contain;margin:0 auto`;
+                    const rasterizedLogoLoaded = new Promise((resolve, reject) => {
+                        rasterizedLogo.onload = resolve;
+                        rasterizedLogo.onerror = () => reject(new Error('Não foi possível carregar a logo rasterizada.'));
+                    });
                     receiptSvg.replaceWith(rasterizedLogo);
+                    rasterizedLogo.src = logoPng;
+                    await rasterizedLogoLoaded;
                 }
 
                 const canvas = await html2canvas(targetEl, {
