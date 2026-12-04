@@ -2131,6 +2131,8 @@
     <!-- LÓGICA JAVASCRIPT COMPLETA -->
     <script>
         const STORAGE_KEY = "distribuidora_elinilson_db_v1";
+        const ACTIVE_TAB_STORAGE_KEY = "distribuidora_elinilson_active_tab_v1";
+        const ACTIVE_REPORT_SUBTAB_STORAGE_KEY = "distribuidora_elinilson_active_report_subtab_v1";
         const FIREBASE_CFG_STORAGE_KEY = "elinilson_custom_firebase_cfg_v1";
         const LEGACY_STORAGE_KEYS = [
             "distribuidora_elinilson_db",
@@ -3957,9 +3959,11 @@
                 return;
             }
 
-            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
             const target = document.getElementById(`tab-${tabId}`);
-            if (target) target.classList.remove('hidden');
+            if (!target) return;
+
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            target.classList.remove('hidden');
 
             document.querySelectorAll('.tab-btn').forEach(btn => {
                 btn.classList.remove('bg-[#073442]', 'text-white', 'shadow-md', 'shadow-[#073442]/20', 'font-bold');
@@ -3971,6 +3975,8 @@
                 activeBtn.classList.remove('text-slate-600', 'hover:bg-white/80', 'hover:text-slate-900', 'font-semibold');
                 activeBtn.classList.add('bg-[#073442]', 'text-white', 'shadow-md', 'shadow-[#073442]/20', 'font-bold');
             }
+
+            localStorage.setItem(ACTIVE_TAB_STORAGE_KEY, tabId);
 
             if (tabId === 'vitrine') renderVitrine();
             if (tabId === 'vendas') { renderCart(); updatePdvReceiptClientLabel(); }
@@ -5121,11 +5127,14 @@
         // ABA 5: RELATÓRIOS GERENCIAIS (4 SUB-ABAS COM FILTROS INDEPENDENTES)
         // =========================================================================
         function switchReportSubtab(subtabId) {
+            const activePanel = document.getElementById(`rep-panel-${subtabId}`);
+            if (!activePanel) return;
+
             currentReportSubtab = subtabId;
+            localStorage.setItem(ACTIVE_REPORT_SUBTAB_STORAGE_KEY, subtabId);
 
             document.querySelectorAll('.report-subtab-content').forEach(panel => panel.classList.add('hidden'));
-            const activePanel = document.getElementById(`rep-panel-${subtabId}`);
-            if (activePanel) activePanel.classList.remove('hidden');
+            activePanel.classList.remove('hidden');
 
             document.querySelectorAll('.rep-subtab-btn').forEach(btn => {
                 btn.classList.remove('bg-[#073442]', 'text-white', 'shadow-sm', 'font-extrabold');
@@ -6782,6 +6791,10 @@ Retorne EXCLUSIVAMENTE um JSON válido com a estrutura:
             renderClientes();
             updateNavStats();
             updateTabNavigationVisibility();
+            const savedReportSubtab = localStorage.getItem(ACTIVE_REPORT_SUBTAB_STORAGE_KEY);
+            if (savedReportSubtab) switchReportSubtab(savedReportSubtab);
+            const savedTab = localStorage.getItem(ACTIVE_TAB_STORAGE_KEY);
+            if (savedTab) switchTab(savedTab);
             lucide.createIcons();
 
             checkAndShowWhatsNewModal();
