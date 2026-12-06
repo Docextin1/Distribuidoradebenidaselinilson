@@ -295,6 +295,10 @@
                 <button type="button" onclick="closeReceiptModal()" class="px-3.5 py-2.5 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition">
                     Fechar
                 </button>
+                <button type="button" id="receipt-confirm-payment-btn" onclick="confirmReceiptPayment()" class="hidden px-4 py-2.5 rounded-xl text-xs font-extrabold text-white bg-emerald-700 hover:bg-emerald-800 shadow-md transition flex items-center gap-1.5">
+                    <i data-lucide="circle-check" class="w-4 h-4"></i>
+                    Confirmar Pagamento
+                </button>
                 <button type="button" id="receipt-whatsapp-img-btn" onclick="exportReceiptImageWhatsApp()" class="px-4 py-2.5 rounded-xl text-xs font-extrabold text-white bg-emerald-600 hover:bg-emerald-700 shadow-md transition flex items-center gap-1.5">
                     <i data-lucide="share-2" class="w-4 h-4"></i>
                     <span id="receipt-whatsapp-btn-label">WhatsApp (Imagem)</span>
@@ -362,8 +366,33 @@
                     </select>
                 </div>
 
+                <div class="sm:col-span-3">
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Unidade de Venda</label>
+                    <select id="edit-prod-unit" onchange="updateEditProductUnitFields()" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#073442]">
+                        <option value="UN">UN — Unidade</option>
+                        <option value="KG">KG — Quilograma</option>
+                        <option value="G">G — Grama</option>
+                        <option value="CX">CX — Caixa</option>
+                        <option value="DZ">DZ — Dúzia</option>
+                        <option value="MAÇO">MAÇO — Maço</option>
+                        <option value="BDJ">BDJ — Bandeja</option>
+                        <option value="LT">LT — Litro</option>
+                        <option value="PCT">PCT — Pacote</option>
+                        <option value="SACO">SACO — Saco</option>
+                        <option value="SACHÊ">SACHÊ — Sachê</option>
+                    </select>
+                </div>
+
+                <div class="sm:col-span-5">
+                    <label class="block text-xs font-bold text-slate-700 mb-1">Código de Barras (EAN/GTIN)</label>
+                    <div class="flex gap-2">
+                        <input type="text" id="edit-prod-barcode" inputmode="numeric" placeholder="Opcional" class="min-w-0 flex-1 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#073442]">
+                        <button type="button" onclick="generateEditInternalBarcode()" class="flex-none px-2 py-2 text-[9px] leading-tight font-bold text-[#073442] bg-sky-50 border border-sky-200 rounded-xl whitespace-nowrap">Gerar Código</button>
+                    </div>
+                </div>
+
                 <div class="sm:col-span-4">
-                    <label class="block text-xs font-bold text-slate-700 mb-1">Estoque Atual (Un.) *</label>
+                    <label id="edit-prod-qty-label" class="block text-xs font-bold text-slate-700 mb-1">Estoque Atual (UN) *</label>
                     <input type="number" id="edit-prod-qty" min="0" required class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#073442]">
                 </div>
 
@@ -398,7 +427,7 @@
 
                 <!-- Preço de Venda (Bidirecional) -->
                 <div class="sm:col-span-6">
-                    <label class="block text-xs font-bold text-emerald-800 mb-1">Preço de Venda (R$) *</label>
+                    <label id="edit-prod-sale-label" class="block text-xs font-bold text-emerald-800 mb-1">Preço de Venda (R$) *</label>
                     <input type="number" id="edit-prod-sale-price" step="0.01" min="0.01" oninput="recalcEditPercentFromSale()" required class="w-full px-3.5 py-2.5 bg-emerald-50/50 border border-emerald-200 rounded-xl text-sm font-black text-emerald-900 focus:outline-none focus:ring-2 focus:ring-emerald-600">
                 </div>
 
@@ -568,6 +597,10 @@
 
                 <!-- CONTROLE PÚBLICO DE SINCRONIZAÇÃO NUVEM / LOGIN GOOGLE + RESUMO -->
                 <div class="flex items-center justify-between sm:justify-end gap-2.5 w-full lg:w-auto mt-1 lg:mt-0">
+                    <button type="button" id="pwa-install-btn" onclick="promptPwaInstall()" class="hidden items-center gap-2 px-3.5 py-2 bg-amber-400 hover:bg-amber-300 text-slate-900 border border-amber-500/60 rounded-xl text-xs font-extrabold shadow-sm transition whitespace-nowrap">
+                        <i data-lucide="download" class="w-4 h-4"></i>
+                        Instalar App
+                    </button>
                     <!-- Botão de Login Google / Status da Nuvem acessível sem senha -->
                     <div id="nav-cloud-auth-box" class="flex items-center gap-2">
                         <button type="button" id="nav-google-login-btn" onclick="signInWithGoogleCloud()" class="flex items-center gap-2 px-3.5 py-2 bg-white hover:bg-slate-50 text-slate-800 border border-slate-300/90 rounded-xl text-xs font-extrabold shadow-xs transition" title="Entrar com Google para sincronizar dados entre aparelhos">
@@ -582,7 +615,7 @@
 
                         <!-- Badge quando já conectado -->
                         <div id="nav-google-user-pill" class="hidden items-center gap-2 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl text-xs">
-                            <span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" title="Sincronizado em tempo real"></span>
+                            <span id="nav-cloud-status-dot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" title="Sincronizado em tempo real"></span>
                             <img id="nav-user-avatar" src="" alt="" class="w-5 h-5 rounded-full object-cover hidden">
                             <span id="nav-user-name" class="font-extrabold text-emerald-900 max-w-[115px] truncate">Conectado</span>
                             <button type="button" onclick="signOutGoogleCloud()" class="text-[11px] font-bold text-red-600 hover:underline ml-1" title="Desconectar conta Google">
@@ -653,6 +686,10 @@
                                     </button>
                                 </div>
                                 <div id="pdv-client-suggestions" class="hidden absolute left-0 right-0 mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl z-30 max-h-48 overflow-y-auto divide-y divide-slate-100"></div>
+                                <label class="mt-2 flex items-center gap-2 text-xs font-bold text-slate-700 cursor-pointer select-none">
+                                    <input type="checkbox" id="pdv-balcao-rapido" onchange="togglePdvBalcaoRapido(this.checked)" class="w-4 h-4 rounded text-[#073442] focus:ring-[#073442]">
+                                    Balcão Rápido
+                                </label>
                             </div>
 
                             <div class="relative">
@@ -677,8 +714,15 @@
 
                             <div class="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
                                 <div class="sm:col-span-4">
-                                    <label class="block text-xs font-bold text-slate-600 mb-1">Quantidade</label>
-                                    <input type="number" id="pdv-qty-input" min="1" value="1" required class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#073442]">
+                                    <label id="pdv-qty-label" class="block text-xs font-bold text-slate-600 mb-1">Quantidade</label>
+                                    <input type="text" id="pdv-qty-input" inputmode="decimal" value="1" required class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#073442]">
+                                </div>
+
+                                <div id="pdv-weight-controls" class="sm:col-span-12 hidden grid grid-cols-4 gap-2">
+                                    <button type="button" onclick="addPdvWeight(0.100)" class="py-2 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-bold">+100g</button>
+                                    <button type="button" onclick="addPdvWeight(0.250)" class="py-2 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-bold">+250g</button>
+                                    <button type="button" onclick="addPdvWeight(0.500)" class="py-2 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-bold">+500g</button>
+                                    <button type="button" onclick="addPdvWeight(1)" class="py-2 bg-slate-100 hover:bg-slate-200 rounded-lg text-xs font-bold">+1 Kg</button>
                                 </div>
 
                                 <div class="sm:col-span-4">
@@ -1290,7 +1334,7 @@
                         <label class="cursor-pointer w-full md:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 bg-amber-400 hover:bg-amber-300 text-slate-900 font-extrabold text-xs sm:text-sm rounded-xl shadow-lg transition">
                             <i data-lucide="upload-cloud" class="w-4 h-4"></i>
                             <span>Carregar Nota (Foto / PDF / WebP)</span>
-                            <input type="file" id="invoice-file-input" accept="image/*,application/pdf,.pdf,.jpg,.jpeg,.png,.webp,.bmp,.gif,.tif,.tiff,.heic,.heif,.avif,.svg" onchange="handleInvoiceUpload(event)" class="hidden">
+                            <input type="file" id="invoice-file-input" accept="image/*,application/pdf,application/xml,text/xml,.xml,.pdf,.jpg,.jpeg,.png,.webp,.bmp,.gif,.tif,.tiff,.heic,.heif,.avif,.svg" onchange="handleInvoiceUpload(event)" class="hidden">
                         </label>
                     </div>
                 </div>
@@ -1365,7 +1409,32 @@
                     </div>
 
                     <div class="lg:col-span-2">
-                        <label class="block text-xs font-bold text-slate-700 mb-1">Qtd. Unid. Inicial *</label>
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Unidade de Venda</label>
+                        <select id="prod-unit" onchange="updateProductUnitFields()" class="w-full px-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#073442]">
+                            <option value="UN">UN — Unidade</option>
+                            <option value="KG">KG — Quilograma</option>
+                            <option value="G">G — Grama</option>
+                            <option value="CX">CX — Caixa</option>
+                            <option value="DZ">DZ — Dúzia</option>
+                            <option value="MAÇO">MAÇO — Maço</option>
+                            <option value="BDJ">BDJ — Bandeja</option>
+                            <option value="LT">LT — Litro</option>
+                            <option value="PCT">PCT — Pacote</option>
+                            <option value="SACO">SACO — Saco</option>
+                            <option value="SACHÊ">SACHÊ — Sachê</option>
+                        </select>
+                    </div>
+
+                    <div class="lg:col-span-3">
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Código de Barras (EAN/GTIN)</label>
+                        <div class="flex gap-2">
+                            <input type="text" id="prod-barcode" inputmode="numeric" placeholder="Opcional" class="min-w-0 flex-1 px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#073442]">
+                            <button type="button" onclick="generateProductInternalBarcode()" class="px-2.5 py-2 text-[10px] font-bold text-[#073442] bg-sky-50 border border-sky-200 rounded-xl whitespace-nowrap">Gerar Código Interno</button>
+                        </div>
+                    </div>
+
+                    <div class="lg:col-span-2">
+                        <label id="prod-qty-label" class="block text-xs font-bold text-slate-700 mb-1">Qtd. UN Inicial *</label>
                         <input type="number" id="prod-qty" min="0" required placeholder="Ex: 100" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#073442]">
                     </div>
 
@@ -1396,7 +1465,7 @@
                     </div>
 
                     <div class="lg:col-span-3">
-                        <label class="block text-xs font-bold text-emerald-800 mb-1">Preço de Venda (R$) *</label>
+                        <label id="prod-sale-label" class="block text-xs font-bold text-emerald-800 mb-1">Preço de Venda (R$) *</label>
                         <input type="number" id="prod-sale-price" step="0.01" min="0.01" oninput="recalcPercentFromSale()" required placeholder="Ex: 8.00" class="w-full px-3.5 py-2.5 bg-emerald-50/50 border border-emerald-200 rounded-xl text-sm font-black text-emerald-900 focus:outline-none focus:ring-2 focus:ring-emerald-600">
                     </div>
 
@@ -1841,6 +1910,9 @@
                                 <button type="button" onclick="applyBusinessPreset('deposito')" class="px-3 py-1.5 bg-white hover:bg-[#073442] hover:text-white border border-slate-200 rounded-xl text-xs font-bold transition">
                                     Depósito / Materiais & Peças
                                 </button>
+                                <button type="button" onclick="applyBusinessPreset('acougue')" class="px-3 py-1.5 bg-white hover:bg-[#073442] hover:text-white border border-slate-200 rounded-xl text-xs font-bold transition">
+                                    Açougue, Hortifruti & Comércio
+                                </button>
                             </div>
                         </div>
 
@@ -2244,12 +2316,17 @@
         let lastCloudSaveErrorToastAt = 0;
         let lastCloudRecordSignatures = new Map();
         let cloudWriteQueue = Promise.resolve();
+        let pwaDeferredPrompt = null;
+        let cloudLoadIncomplete = false;
+        let localStateDbPromise = null;
         const CLOUD_USERS_ROOT = "usuarios";
         const CLOUD_PROFILES_INDEX = "perfis_cadastrados";
         const CLOUD_COLLECTION = "distribuidora_elinilson";
         const CLOUD_DOC_ID = "estado_principal_v1";
         const FIRESTORE_MAX_DOCUMENT_BYTES = 1024 * 1024;
-        const CLOUD_VOLUME_MAX_BYTES = 950 * 1024;
+        const CLOUD_VOLUME_MAX_BYTES = 850 * 1024;
+        const LOCAL_DB_NAME = 'VipVendasLocalDB';
+        const LOCAL_DB_STORE = 'app_state';
 
         // Identidade Visual & Multi-Ramo (Personalizável via Configuração)
         let brandVisualState = {
@@ -2342,9 +2419,11 @@
                 o.items = rawItems.map(it => {
                     const codeNum = Number(it.code ?? it.productCode ?? it.codigo ?? 0);
                     const prod = products.find(p => Number(p.code) === codeNum);
+                    const unit = normalizeProductUnit(it.unit || (prod ? prod.unit : 'UN'));
                     const isGrade = Boolean(it.isGrade ?? it.grade ?? it.isPack);
                     const masterQty = Math.max(1, Number(it.masterQty ?? (prod ? prod.masterQty : 12)) || 12);
-                    const qty = Math.max(1, Number(it.qty ?? it.quantidade ?? 1) || 1);
+                    const rawQty = Number(it.qty ?? it.quantidade ?? 1) || 1;
+                    const qty = unit === 'KG' ? roundKg(rawQty) : Math.max(1, rawQty);
 
                     let totalUnits = Number(it.totalUnits ?? it.unidadesTotais);
                     if (isNaN(totalUnits) || totalUnits <= 0) {
@@ -2382,6 +2461,7 @@
                         isGrade,
                         masterQty,
                         totalUnits,
+                        unit,
                         unitPrice,
                         unitPurchase,
                         unitCost,
@@ -3038,6 +3118,13 @@
                     bannerSubtitle: "Estoque completo com agilidade na separação e entrega no endereço.",
                     packLabel: "Caixa / Pacote",
                     categories: ["Elétrica", "Hidráulica", "Ferramentas", "Acabamento", "Outros"]
+                },
+                acougue: {
+                    bannerBadge: "Carnes Frescas • Hortifruti & Mercearia",
+                    bannerTitle: "Qualidade para a sua mesa todos os dias!",
+                    bannerSubtitle: "Carnes, hortifruti, mercearia e produtos selecionados com atendimento rápido.",
+                    packLabel: "Caixa / Embalagem",
+                    categories: ["Açougue", "Hortifruti", "Mercearia", "Bebidas", "Limpeza", "Outros"]
                 }
             };
 
@@ -3049,6 +3136,28 @@
             businessProfile.bannerSubtitle = selected.bannerSubtitle;
             businessProfile.packLabel = selected.packLabel;
             businessProfile.categories = [...selected.categories];
+
+            if (presetKey === 'acougue') {
+                const acougueExamples = [
+                    { name: 'Picanha Bovina', category: 'Açougue', qty: 20, masterQty: 1, purchasePrice: 52, profitPercent: 35, unit: 'KG', barcode: '' },
+                    { name: 'Alcatra', category: 'Açougue', qty: 15, masterQty: 1, purchasePrice: 38, profitPercent: 35, unit: 'KG', barcode: '' },
+                    { name: 'Peito de Frango', category: 'Açougue', qty: 25, masterQty: 1, purchasePrice: 14, profitPercent: 30, unit: 'KG', barcode: '' },
+                    { name: 'Tomate Italiano', category: 'Hortifruti', qty: 30, masterQty: 1, purchasePrice: 5.5, profitPercent: 35, unit: 'KG', barcode: '' },
+                    { name: 'Banana Prata', category: 'Hortifruti', qty: 20, masterQty: 1, purchasePrice: 4.2, profitPercent: 35, unit: 'KG', barcode: '' },
+                    { name: 'Cheiro Verde', category: 'Hortifruti', qty: 30, masterQty: 1, purchasePrice: 1.5, profitPercent: 40, unit: 'MAÇO', barcode: '' },
+                    { name: 'Carvão Vegetal 3kg', category: 'Mercearia', qty: 40, masterQty: 1, purchasePrice: 15, profitPercent: 30, unit: 'SACO', barcode: '' },
+                    { name: 'Sal Grosso 1kg', category: 'Mercearia', qty: 50, masterQty: 1, purchasePrice: 3, profitPercent: 35, unit: 'SACO', barcode: '' }
+                ];
+                acougueExamples.forEach(example => {
+                    if (!products.some(p => normalizeText(p.name) === normalizeText(example.name))) {
+                        products.push({
+                            code: nextSequenceCode++,
+                            image: null,
+                            ...example
+                        });
+                    }
+                });
+            }
 
             applyBusinessProfileEverywhere();
             renderVisualBrandingEverywhere();
@@ -3670,8 +3779,7 @@
                 }
 
                 if (cfgBadge) {
-                    cfgBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-100 text-emerald-800';
-                    cfgBadge.innerHTML = `<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Nuvem Sincronizada ao Vivo`;
+                    setCloudSyncStatus('synced');
                 }
                 if (cfgLoginBtn) cfgLoginBtn.classList.add('hidden');
                 if (cfgLogoutBtn) cfgLogoutBtn.classList.remove('hidden');
@@ -3758,7 +3866,10 @@
                 document.products = [];
                 document.clients = [];
                 document.orderHistory = [];
-                if (volume === 1) document.volumeCount = highestExistingVolume;
+                if (volume === 1) {
+                    document.volumeCount = highestExistingVolume;
+                    document.expectedVolumeCount = highestExistingVolume;
+                }
                 volumes.set(volume, document);
             }
 
@@ -3817,7 +3928,11 @@
             });
 
             volumes.forEach((document, volume) => {
-                if (volume === 1) document.volumeCount = Math.max(...volumes.keys());
+                if (volume === 1) {
+                    const totalVolumes = Math.max(...volumes.keys());
+                    document.volumeCount = totalVolumes;
+                    document.expectedVolumeCount = totalVolumes;
+                }
                 if (measureDocument(document) > CLOUD_VOLUME_MAX_BYTES) {
                     throw new Error(`O volume ${volume} excede o limite seguro de ${CLOUD_VOLUME_MAX_BYTES} bytes.`);
                 }
@@ -3844,9 +3959,20 @@
 
             const applySnapshotWhenReady = () => {
                 if (syncGeneration !== cloudSyncGeneration || !discoveryComplete) return;
+                const baseData = volumeDocuments.get(1)?.data || {};
+                const declaredExpectedCount = Math.max(
+                    1,
+                    Number(baseData.expectedVolumeCount) || Number(baseData.volumeCount) || 1
+                );
+                expectedVolumeCount = Math.max(expectedVolumeCount, declaredExpectedCount);
                 for (let volume = 1; volume <= expectedVolumeCount; volume += 1) {
-                    if (!initializedVolumes.has(volume)) return;
+                    if (!initializedVolumes.has(volume) || !volumeDocuments.has(volume)) {
+                        cloudLoadIncomplete = declaredExpectedCount > 1;
+                        if (cloudLoadIncomplete) setCloudSyncStatus('syncing');
+                        return;
+                    }
                 }
+                cloudLoadIncomplete = false;
 
                 if (!volumeDocuments.has(1)) {
                     if (effectiveUid !== user.uid) {
@@ -3860,7 +3986,6 @@
                     return;
                 }
 
-                const baseData = volumeDocuments.get(1).data || {};
                 const baseTimestamp = Number(baseData.updatedAtMs) || 0;
                 if (Number(baseData.volumeCount) > 0) {
                     for (let volume = 2; volume <= expectedVolumeCount; volume += 1) {
@@ -3877,7 +4002,9 @@
                     lastCloudSyncTimestamp = remote.updatedAtMs || Date.now();
                     applyLoadedStateObject(remote);
                     updateCloudRecordSignatures(buildCurrentStatePayload());
-                    localStorage.setItem(STORAGE_KEY, JSON.stringify(remote));
+                    putLocalState(buildCurrentStatePayload()).catch(err => {
+                        console.warn('Falha ao atualizar estado remoto no IndexedDB:', err);
+                    });
                     refreshAllViewsAfterSync();
                 } finally {
                     isApplyingRemoteSnapshot = false;
@@ -3894,7 +4021,10 @@
                         const data = docSnap.data() || {};
                         volumeDocuments.set(volume, { id: docId, data });
                         if (volume === 1) {
-                            const declaredCount = Math.max(1, Number(data.volumeCount) || 1);
+                            const declaredCount = Math.max(
+                                1,
+                                Number(data.expectedVolumeCount) || Number(data.volumeCount) || 1
+                            );
                             if (declaredCount > expectedVolumeCount) {
                                 expectedVolumeCount = declaredCount;
                                 for (let nextVolume = 1; nextVolume <= expectedVolumeCount; nextVolume += 1) {
@@ -3956,19 +4086,24 @@
         async function pushStateToCloud(isSilent = true) {
             if (!firebaseReady || !firebaseUser || !window.firebase || !firebase.firestore) return;
             if (isApplyingRemoteSnapshot) return;
+            if (cloudLoadIncomplete) {
+                setCloudSyncStatus('syncing');
+                return;
+            }
 
             const effectiveUid = getEffectiveCloudUid();
             if (!effectiveUid) return;
             const payload = buildCurrentStatePayload();
             cloudWriteQueue = cloudWriteQueue.then(async () => {
                 try {
+                    setCloudSyncStatus('syncing');
                     const db = firebase.firestore();
                     const collectionRef = getUserCloudCollectionRef(db, effectiveUid);
                     const existingDocuments = await getExistingCloudVolumeDocuments(collectionRef);
                     const { volumes, timestamp } = buildCloudVolumeWrites(payload, existingDocuments);
                     lastCloudSyncTimestamp = timestamp;
                     const writes = [...volumes.entries()];
-                    for (let offset = 0; offset < writes.length; offset += 400) {
+                    for (let offset = 0; offset < writes.length; offset += 5) {
                         const batch = db.batch();
                         writes.slice(offset, offset + 400).forEach(([volume, document]) => {
                             const docId = volume === 1 ? CLOUD_DOC_ID : `volume_${volume}`;
@@ -3977,6 +4112,7 @@
                         await batch.commit();
                     }
                     updateCloudRecordSignatures(payload);
+                    setCloudSyncStatus('synced');
                     if (effectiveUid === firebaseUser.uid) {
                         registerUserProfileInCloudIndex(firebaseUser);
                     }
@@ -3985,6 +4121,7 @@
                     }
                 } catch (err) {
                     console.warn('Falha ao sincronizar com nuvem Firestore:', err);
+                    setCloudSyncStatus('offline');
                     if (!isSilent || Date.now() - lastCloudSaveErrorToastAt > 10000) {
                         lastCloudSaveErrorToastAt = Date.now();
                         const details = err && err.code ? ` (${err.code})` : '';
@@ -4141,17 +4278,174 @@
             }
         }
 
+        function setupPwaInstallAndServiceWorker() {
+            const installButton = document.getElementById('pwa-install-btn');
+            const isStandalone = window.matchMedia('(display-mode: standalone)').matches ||
+                window.navigator.standalone === true;
+            if (isStandalone && installButton) installButton.classList.add('hidden');
+
+            window.addEventListener('beforeinstallprompt', event => {
+                event.preventDefault();
+                pwaDeferredPrompt = event;
+                if (installButton && !isStandalone) installButton.classList.remove('hidden');
+                if (installButton) installButton.classList.add('flex');
+            });
+
+            window.addEventListener('appinstalled', () => {
+                pwaDeferredPrompt = null;
+                if (installButton) installButton.classList.add('hidden');
+            });
+
+            if ('serviceWorker' in navigator) {
+                try {
+                    const workerSource = `
+                        self.addEventListener('install', event => event.waitUntil(self.skipWaiting()));
+                        self.addEventListener('activate', event => event.waitUntil(self.clients.claim()));
+                        self.addEventListener('fetch', event => {
+                            if (event.request.method !== 'GET') return;
+                            event.respondWith(fetch(event.request).catch(() => caches.match(event.request)));
+                        });
+                    `;
+                    const workerBlob = new Blob([workerSource], { type: 'text/javascript' });
+                    const workerUrl = URL.createObjectURL(workerBlob);
+                    navigator.serviceWorker.register(workerUrl).catch(err => {
+                        console.warn('Service Worker inline não pôde ser registrado neste servidor:', err);
+                    });
+                } catch (err) {
+                    console.warn('Service Worker PWA indisponível:', err);
+                }
+            }
+
+            if (installButton && !isStandalone) {
+                const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+                if (ios) installButton.classList.remove('hidden');
+            }
+        }
+
+        async function promptPwaInstall() {
+            if (pwaDeferredPrompt) {
+                pwaDeferredPrompt.prompt();
+                await pwaDeferredPrompt.userChoice;
+                pwaDeferredPrompt = null;
+                return;
+            }
+
+            const ios = /iphone|ipad|ipod/i.test(navigator.userAgent);
+            if (ios) {
+                showToast("Toque em Compartilhar (↑) e depois em 'Adicionar à Tela de Início'.", 'info');
+            } else {
+                showToast('Use o menu do navegador e escolha “Instalar app” ou “Adicionar à tela inicial”.', 'info');
+            }
+        }
+
+        function setCloudSyncStatus(status) {
+            const navDot = document.getElementById('nav-cloud-status-dot');
+            const navName = document.getElementById('nav-user-name');
+            const navPill = document.getElementById('nav-google-user-pill');
+            const configBadge = document.getElementById('cloud-status-badge');
+
+            if (status === 'syncing') {
+                if (navDot) navDot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-pulse';
+                if (navName) navName.textContent = 'Sincronizando...';
+                if (navPill) navPill.className = 'items-center gap-2 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-xl text-xs';
+                if (configBadge) configBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-100 text-amber-800';
+                if (configBadge) configBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span> Sincronizando...';
+            } else if (status === 'offline') {
+                if (navDot) navDot.className = 'w-2 h-2 rounded-full bg-orange-500';
+                if (navName) navName.textContent = 'Salvo no Aparelho';
+                if (navPill) navPill.className = 'items-center gap-2 bg-orange-50 border border-orange-200 px-3 py-1.5 rounded-xl text-xs';
+                if (configBadge) configBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-orange-100 text-orange-800';
+                if (configBadge) configBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-orange-500"></span> Salvo no Aparelho • Aguardando Internet';
+            } else {
+                if (navDot) navDot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
+                if (navName) navName.textContent = 'Nuvem Sincronizada';
+                if (navPill) navPill.className = 'items-center gap-2 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl text-xs';
+                if (configBadge) configBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-100 text-emerald-800';
+                if (configBadge) configBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Nuvem Sincronizada';
+            }
+        }
+
         // =========================================================================
-        // PERSISTÊNCIA AUTOMÁTICA NO NAVEGADOR (LOCALSTORAGE) + NUVEM FIRESTORE
+        // ARMAZENAMENTO LOCAL INDEXEDDB + MIGRAÇÃO DO LOCALSTORAGE LEGADO
+        // =========================================================================
+        function getLocalStateKey() {
+            try {
+                return getEffectiveCloudUid() || firebaseUser?.uid || 'local';
+            } catch (err) {
+                return 'local';
+            }
+        }
+
+        function openLocalStateDb() {
+            if (localStateDbPromise) return localStateDbPromise;
+            localStateDbPromise = new Promise((resolve, reject) => {
+                if (!window.indexedDB) {
+                    reject(new Error('IndexedDB indisponível'));
+                    return;
+                }
+                const request = indexedDB.open(LOCAL_DB_NAME, 1);
+                request.onupgradeneeded = () => {
+                    const db = request.result;
+                    if (!db.objectStoreNames.contains(LOCAL_DB_STORE)) {
+                        db.createObjectStore(LOCAL_DB_STORE);
+                    }
+                };
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error || new Error('Falha ao abrir IndexedDB'));
+            });
+            return localStateDbPromise;
+        }
+
+        async function getLocalState(uid = getLocalStateKey()) {
+            const db = await openLocalStateDb();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(LOCAL_DB_STORE, 'readonly');
+                const request = tx.objectStore(LOCAL_DB_STORE).get(uid);
+                request.onsuccess = () => resolve(request.result || null);
+                request.onerror = () => reject(request.error || new Error('Falha ao ler IndexedDB'));
+            });
+        }
+
+        async function putLocalState(state, uid = getLocalStateKey()) {
+            const db = await openLocalStateDb();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(LOCAL_DB_STORE, 'readwrite');
+                tx.objectStore(LOCAL_DB_STORE).put(state, uid);
+                tx.oncomplete = () => resolve(true);
+                tx.onerror = () => reject(tx.error || new Error('Falha ao gravar IndexedDB'));
+                tx.onabort = () => reject(tx.error || new Error('Gravação no IndexedDB abortada'));
+            });
+        }
+
+        async function deleteLocalState(uid = getLocalStateKey()) {
+            try {
+                const db = await openLocalStateDb();
+                await new Promise((resolve, reject) => {
+                    const tx = db.transaction(LOCAL_DB_STORE, 'readwrite');
+                    tx.objectStore(LOCAL_DB_STORE).delete(uid);
+                    tx.oncomplete = () => resolve(true);
+                    tx.onerror = () => reject(tx.error || new Error('Falha ao apagar IndexedDB'));
+                });
+            } catch (err) {
+                console.warn('Não foi possível apagar o estado no IndexedDB:', err);
+            }
+        }
+
+        // =========================================================================
+        // PERSISTÊNCIA AUTOMÁTICA NO APARELHO + NUVEM FIRESTORE
         // =========================================================================
         function saveSystemState() {
-            try {
-                const statePayload = buildCurrentStatePayload();
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(statePayload));
-                pushStateToCloud(true);
-            } catch (err) {
-                console.warn('Aviso ao salvar estado automático no navegador:', err);
+            const statePayload = buildCurrentStatePayload();
+            if (firebaseReady && firebaseUser) {
+                setCloudSyncStatus('syncing');
+            } else if (!navigator.onLine) {
+                setCloudSyncStatus('offline');
             }
+            putLocalState(statePayload).catch(err => {
+                console.warn('Falha ao salvar estado no IndexedDB:', err);
+                setCloudSyncStatus('offline');
+            });
+            pushStateToCloud(true);
         }
 
         function applyLoadedStateObject(parsed) {
@@ -4201,6 +4495,8 @@
                     masterQty: Math.max(1, Number(p.masterQty) || 12),
                     purchasePrice: Number(p.purchasePrice) || 0,
                     profitPercent: typeof p.profitPercent === 'number' ? p.profitPercent : 35,
+                    unit: normalizeProductUnit(p.unit),
+                    barcode: String(p.barcode || '').trim(),
                     image: p.image || null
                 }));
                 const highestCode = products.reduce((max, p) => Math.max(max, Number(p.code) || 0), 0);
@@ -4218,15 +4514,25 @@
             recalcTotalSalesFromPaidOrders();
         }
 
-        function loadSystemState() {
+        async function loadSystemState() {
+            let raw = null;
             try {
-                let raw = localStorage.getItem(STORAGE_KEY);
+                const indexedState = await getLocalState();
+                if (indexedState && typeof indexedState === 'object') {
+                    applyLoadedStateObject(indexedState);
+                    try {
+                        localStorage.removeItem(STORAGE_KEY);
+                        LEGACY_STORAGE_KEYS.forEach(key => localStorage.removeItem(key));
+                    } catch (e) {}
+                    return true;
+                }
+
+                raw = localStorage.getItem(STORAGE_KEY);
                 if (!raw) {
                     for (const legacyKey of LEGACY_STORAGE_KEYS) {
                         const legacyVal = localStorage.getItem(legacyKey);
                         if (legacyVal) {
                             raw = legacyVal;
-                            localStorage.setItem(STORAGE_KEY, legacyVal);
                             break;
                         }
                     }
@@ -4234,6 +4540,11 @@
                 if (!raw) return false;
                 const parsed = JSON.parse(raw);
                 applyLoadedStateObject(parsed);
+                await putLocalState(parsed);
+                try {
+                    localStorage.removeItem(STORAGE_KEY);
+                    LEGACY_STORAGE_KEYS.forEach(key => localStorage.removeItem(key));
+                } catch (e) {}
                 return true;
             } catch (err) {
                 console.warn('Não foi possível restaurar dados salvos:', err);
@@ -4295,6 +4606,10 @@
                 'Isso apagará todos os produtos, clientes, pedidos e configurações personalizadas salvos. Deseja continuar?',
                 () => {
                     localStorage.removeItem(STORAGE_KEY);
+                    LEGACY_STORAGE_KEYS.forEach(key => {
+                        try { localStorage.removeItem(key); } catch (e) {}
+                    });
+                    deleteLocalState();
                     location.reload();
                 }
             );
@@ -4307,6 +4622,107 @@
             const num = Number(val);
             const safeVal = isNaN(num) ? 0 : num;
             return safeVal.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+        }
+
+        function normalizeProductUnit(unit) {
+            const allowed = ['UN', 'KG', 'G', 'CX', 'DZ', 'MAÇO', 'BDJ', 'LT', 'PCT', 'SACO', 'SACHÊ'];
+            const normalized = String(unit || 'UN').trim().toUpperCase();
+            return allowed.includes(normalized) ? normalized : 'UN';
+        }
+
+        function getProductUnit(product) {
+            return normalizeProductUnit(product && product.unit);
+        }
+
+        function roundKg(value) {
+            const num = Number(value) || 0;
+            return Math.round(num * 1000) / 1000;
+        }
+
+        function formatQuantityByUnit(quantity, unit) {
+            const normalizedUnit = normalizeProductUnit(unit);
+            const value = Number(quantity) || 0;
+            if (normalizedUnit === 'KG') {
+                return `${value.toFixed(3).replace('.', ',')} KG`;
+            }
+            return `${Number.isInteger(value) ? value.toFixed(0) : value.toFixed(3).replace('.', ',')} ${normalizedUnit}`;
+        }
+
+        function generateNextInternalBarcode(unit = 'UN', extraExistingBarcodes = []) {
+            const normalizedUnit = normalizeProductUnit(unit);
+            const prefix = normalizedUnit === 'KG' ? '290' : '789000';
+            const complementLength = normalizedUnit === 'KG' ? 9 : 6;
+            const allBarcodes = [
+                ...products.map(p => String(p.barcode || '').trim()),
+                ...extraExistingBarcodes.map(code => String(code || '').trim())
+            ].filter(Boolean);
+
+            let maxSequence = 0;
+            allBarcodes.forEach(code => {
+                if (code.startsWith(prefix) && code.length === 12) {
+                    const suffix = code.slice(prefix.length);
+                    if (/^\d+$/.test(suffix)) {
+                        maxSequence = Math.max(maxSequence, Number(suffix));
+                    }
+                }
+            });
+
+            let sequence = maxSequence + 1;
+            let candidate = '';
+            do {
+                candidate = prefix + String(sequence).padStart(complementLength, '0');
+                sequence++;
+            } while (allBarcodes.includes(candidate));
+            return candidate;
+        }
+
+        function findDuplicateBarcode(barcode, ignoreCode = null) {
+            const normalized = String(barcode || '').trim();
+            if (!normalized) return null;
+            return products.find(p => String(p.barcode || '').trim() === normalized && Number(p.code) !== Number(ignoreCode)) || null;
+        }
+
+        function updateProductUnitFields() {
+            const unit = normalizeProductUnit(document.getElementById('prod-unit')?.value);
+            const qtyInput = document.getElementById('prod-qty');
+            const qtyLabel = document.getElementById('prod-qty-label');
+            if (qtyInput) {
+                qtyInput.step = unit === 'KG' ? '0.001' : '1';
+                qtyInput.placeholder = unit === 'KG' ? 'Ex: 10.500' : 'Ex: 100';
+            }
+            if (qtyLabel) qtyLabel.textContent = unit === 'KG' ? 'Estoque (Kg) *' : `Qtd. ${unit} Inicial *`;
+            const saleLabel = document.getElementById('prod-sale-label');
+            const saleInput = document.getElementById('prod-sale-price');
+            if (saleLabel) saleLabel.textContent = `Preço de Venda (R$ / ${unit}) *`;
+            if (saleInput) saleInput.step = unit === 'KG' ? '0.01' : '0.01';
+        }
+
+        function updateEditProductUnitFields() {
+            const unit = normalizeProductUnit(document.getElementById('edit-prod-unit')?.value);
+            const qtyInput = document.getElementById('edit-prod-qty');
+            const qtyLabel = document.getElementById('edit-prod-qty-label');
+            if (qtyInput) {
+                qtyInput.step = unit === 'KG' ? '0.001' : '1';
+            }
+            if (qtyLabel) qtyLabel.textContent = unit === 'KG' ? 'Estoque Atual (Kg) *' : `Estoque Atual (${unit}) *`;
+            const saleLabel = document.getElementById('edit-prod-sale-label');
+            const saleInput = document.getElementById('edit-prod-sale-price');
+            if (saleLabel) saleLabel.textContent = `Preço de Venda (R$ / ${unit}) *`;
+            if (saleInput) saleInput.step = '0.01';
+        }
+
+        function generateProductInternalBarcode() {
+            const unit = normalizeProductUnit(document.getElementById('prod-unit')?.value);
+            document.getElementById('prod-barcode').value = generateNextInternalBarcode(unit);
+        }
+
+        function generateEditInternalBarcode() {
+            const code = Number(document.getElementById('edit-prod-code')?.value);
+            const unit = normalizeProductUnit(document.getElementById('edit-prod-unit')?.value);
+            const extras = products
+                .filter(p => Number(p.code) !== code)
+                .map(p => p.barcode);
+            document.getElementById('edit-prod-barcode').value = generateNextInternalBarcode(unit, extras);
         }
 
         function getUnitCostPrice(product) {
@@ -4531,10 +4947,11 @@
             grid.innerHTML = filtered.map(p => {
                 const unitPrice = getUnitSalePrice(p);
                 const gradePrice = getGradeSalePrice(p);
+                const unit = getProductUnit(p);
                 const outOfStock = p.qty <= 0;
                 const stockBadge = outOfStock
                     ? `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-red-100 text-red-700">Esgotado</span>`
-                    : `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">${p.qty} un.</span>`;
+                    : `<span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800">${formatQuantityByUnit(p.qty, unit)}</span>`;
 
                 const visualArea = p.image
                     ? `<img src="${p.image}" alt="${p.name}" class="w-full h-36 object-contain bg-slate-50 rounded-xl border border-slate-100 mb-3 p-1.5">`
@@ -4558,7 +4975,7 @@
                             <div class="grid grid-cols-2 gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-100">
                                 <div>
                                     <span class="text-[10px] font-bold text-slate-400 uppercase block">Unidade</span>
-                                    <span class="text-sm font-black text-slate-900">${formatCurrency(unitPrice)}</span>
+                                    <span class="text-sm font-black text-slate-900">${formatCurrency(unitPrice)} / ${unit}</span>
                                 </div>
                                 <div class="border-l border-slate-200 pl-2">
                                     <span class="text-[10px] font-bold text-amber-700 uppercase block truncate" title="${packLabel}">${packLabel} (${p.masterQty}x)</span>
@@ -4673,6 +5090,11 @@
                 return;
             }
 
+            const barcodeProd = products.find(p => String(p.barcode || '').trim() && String(p.barcode).trim() === raw);
+            if (barcodeProd) {
+                selectPdvProduct(barcodeProd, false);
+            }
+
             if (/^\d+$/.test(raw)) {
                 const exactCodeProd = products.find(p => p.code === parseInt(raw, 10));
                 if (exactCodeProd) {
@@ -4716,9 +5138,32 @@
                 document.getElementById('pdv-product-suggestions').classList.add('hidden');
             }
             const infoBox = document.getElementById('pdv-selected-info');
+            const unit = getProductUnit(prod);
             document.getElementById('pdv-selected-name').textContent = `[Cód. ${prod.code}] ${prod.name}`;
-            document.getElementById('pdv-selected-unit-price').textContent = formatCurrency(getUnitSalePrice(prod));
+            document.getElementById('pdv-selected-unit-price').textContent = `${formatCurrency(getUnitSalePrice(prod))} / ${unit}`;
             document.getElementById('pdv-selected-master-qty').textContent = `${prod.masterQty} un. (${formatCurrency(getGradeSalePrice(prod))})`;
+            const qtyInput = document.getElementById('pdv-qty-input');
+            const qtyLabel = document.getElementById('pdv-qty-label');
+            const weightControls = document.getElementById('pdv-weight-controls');
+            if (unit === 'KG') {
+                qtyInput.value = '1';
+                qtyInput.step = '0.001';
+                qtyInput.inputMode = 'decimal';
+                qtyLabel.textContent = 'Peso (Kg) — digite Kg ou use os atalhos';
+                weightControls.classList.remove('hidden');
+                weightControls.classList.add('grid');
+                document.getElementById('pdv-is-grade').disabled = true;
+                document.getElementById('pdv-is-grade').checked = false;
+                setTimeout(() => qtyInput.select(), 30);
+            } else {
+                qtyInput.value = '1';
+                qtyInput.step = '1';
+                qtyInput.inputMode = 'numeric';
+                qtyLabel.textContent = `Quantidade (${unit})`;
+                weightControls.classList.add('hidden');
+                weightControls.classList.remove('grid');
+                document.getElementById('pdv-is-grade').disabled = false;
+            }
             infoBox.classList.remove('hidden');
         }
 
@@ -4735,10 +5180,33 @@
             }
         });
 
+        function addPdvWeight(amountKg) {
+            const qtyInput = document.getElementById('pdv-qty-input');
+            const current = parseFloat(String(qtyInput?.value || '0').replace(',', '.')) || 0;
+            if (qtyInput) qtyInput.value = roundKg(Math.max(0, current + amountKg)).toFixed(3);
+            qtyInput?.focus();
+        }
+
+        function togglePdvBalcaoRapido(checked) {
+            const clientInput = document.getElementById('pdv-client-input');
+            if (!clientInput) return;
+            clientInput.disabled = checked;
+            clientInput.classList.toggle('bg-slate-200', checked);
+            clientInput.classList.toggle('text-slate-500', checked);
+            if (checked) {
+                clientInput.value = 'Cliente Balcão';
+            } else {
+                clientInput.value = '';
+            }
+            updatePdvReceiptClientLabel();
+            try { localStorage.setItem('vipVendas_pdv_balcaoRapido', checked ? 'true' : 'false'); } catch (e) {}
+        }
+
         function addPdvItemForm(e) {
             e.preventDefault();
             const rawQuery = document.getElementById('pdv-product-query').value.trim();
-            const qty = parseInt(document.getElementById('pdv-qty-input').value) || 1;
+            const qtyInputValue = String(document.getElementById('pdv-qty-input').value || '').trim().replace(',', '.');
+            const parsedQty = parseFloat(qtyInputValue);
             const isGrade = document.getElementById('pdv-is-grade').checked;
             const packLabel = businessProfile.packLabel || 'Grade (Cx. Master)';
 
@@ -4757,13 +5225,28 @@
                 return;
             }
 
-            const totalUnitsNeeded = qty * (isGrade ? prod.masterQty : 1);
+            const unit = getProductUnit(prod);
+            let qty = unit === 'KG'
+                ? roundKg(parsedQty)
+                : (Number.isFinite(parsedQty) ? Math.max(1, parseInt(parsedQty, 10)) : 1);
+
+            if (unit === 'KG' && qtyInputValue && /^\d+$/.test(qtyInputValue) && parsedQty >= 100) {
+                qty = roundKg(parsedQty / 1000);
+            }
+            if (unit === 'KG' && qty <= 0) {
+                showToast('Informe um peso válido em quilogramas.', 'error');
+                return;
+            }
+
+            const totalUnitsNeeded = unit === 'KG'
+                ? qty
+                : qty * (isGrade ? prod.masterQty : 1);
             const alreadyInCartUnits = cart
                 .filter(item => item.code === prod.code)
                 .reduce((acc, item) => acc + item.totalUnits, 0);
 
             if (alreadyInCartUnits + totalUnitsNeeded > prod.qty) {
-                showToast(`Estoque insuficiente! Disponível: ${prod.qty} un. (No cupom: ${alreadyInCartUnits} un.)`, 'error');
+                showToast(`Estoque insuficiente! Disponível: ${formatQuantityByUnit(prod.qty, unit)} (No cupom: ${formatQuantityByUnit(alreadyInCartUnits, unit)})`, 'error');
                 return;
             }
 
@@ -4781,7 +5264,8 @@
                     totalUnits: totalUnitsNeeded,
                     unitPrice: getUnitSalePrice(prod),
                     unitPurchase: prod.purchasePrice,
-                    unitCost: getUnitCostPrice(prod)
+                    unitCost: getUnitCostPrice(prod),
+                    unit
                 });
             }
 
@@ -4819,7 +5303,7 @@
         }
 
         function getCartRawSubtotal() {
-            return cart.reduce((acc, item) => acc + (item.unitPrice * item.totalUnits), 0);
+            return Math.round(cart.reduce((acc, item) => acc + (item.unitPrice * item.totalUnits), 0) * 100) / 100;
         }
 
         function getCartFinalTotal() {
@@ -4892,10 +5376,13 @@
             }
 
             container.innerHTML = cart.map((item, idx) => {
-                const lineTotal = item.unitPrice * item.totalUnits;
-                const modeLabel = item.isGrade
-                    ? `${item.qty}x ${packLabel} (${item.totalUnits} un.)`
-                    : `${item.qty}x Unidade`;
+                const unit = normalizeProductUnit(item.unit);
+                const lineTotal = Math.round((item.unitPrice * item.totalUnits) * 100) / 100;
+                const modeLabel = unit === 'KG'
+                    ? `${Number(item.qty).toFixed(3).replace('.', ',')} KG`
+                    : item.isGrade
+                        ? `${item.qty}x ${packLabel} (${item.totalUnits} ${unit})`
+                        : `${item.qty} ${unit}`;
                 return `
                     <div class="flex items-center justify-between gap-2 bg-slate-50 p-2.5 rounded-xl border border-slate-100">
                         <div class="min-w-0 flex-1">
@@ -4903,7 +5390,7 @@
                                 <span class="text-[10px] font-black px-1.5 py-0.2 bg-[#073442] text-amber-300 rounded">Cód. ${item.code}</span>
                                 <p class="text-xs font-bold text-slate-800 truncate">${item.name}</p>
                             </div>
-                            <p class="text-[11px] text-slate-500 mt-0.5">${modeLabel} • ${formatCurrency(item.unitPrice)}/un.</p>
+                            <p class="text-[11px] text-slate-500 mt-0.5">${modeLabel} • ${formatCurrency(item.unitPrice)} / ${unit}</p>
                         </div>
                         <div class="flex items-center gap-2">
                             <span class="text-xs font-extrabold text-slate-900">${formatCurrency(lineTotal)}</span>
@@ -4955,7 +5442,10 @@
             cart.forEach(item => {
                 const prod = products.find(p => p.code === item.code);
                 if (prod) {
-                    prod.qty = Math.max(0, prod.qty - item.totalUnits);
+                    const unit = getProductUnit(prod);
+                    prod.qty = unit === 'KG'
+                        ? roundKg(Math.max(0, prod.qty - item.totalUnits))
+                        : Math.max(0, prod.qty - item.totalUnits);
                 }
                 const unitPurch = item.unitPurchase !== undefined ? item.unitPurchase : (prod ? prod.purchasePrice : 0);
                 const unitCst = item.unitCost !== undefined ? item.unitCost : (prod ? getUnitCostPrice(prod) : 0);
@@ -5034,9 +5524,12 @@
 
             const itemsHtml = order.items.map(it => {
                 const sub = it.subtotal !== undefined ? it.subtotal : (it.unitPrice * it.totalUnits);
-                const qtyDesc = it.isGrade
-                    ? `${it.qty}x ${packLabel} (${it.totalUnits} un.)`
-                    : `${it.qty}x Un.`;
+                const unit = normalizeProductUnit(it.unit);
+                const qtyDesc = unit === 'KG'
+                    ? `${Number(it.qty).toFixed(3).replace('.', ',')} KG`
+                    : it.isGrade
+                        ? `${it.qty}x ${packLabel} (${it.totalUnits} ${unit})`
+                        : `${it.qty} ${unit}`;
                 return `
                     <div class="py-2 flex items-start justify-between gap-2">
                         <div class="pr-2">
@@ -5070,6 +5563,19 @@
 
             document.getElementById('receipt-total-val').textContent = formatCurrency(order.total);
 
+            const confirmPaymentBtn = document.getElementById('receipt-confirm-payment-btn');
+            if (confirmPaymentBtn) {
+                confirmPaymentBtn.disabled = false;
+                confirmPaymentBtn.classList.remove('opacity-60', 'cursor-not-allowed');
+                if (order.status === 'pending') {
+                    confirmPaymentBtn.classList.remove('hidden');
+                    confirmPaymentBtn.classList.add('flex');
+                } else {
+                    confirmPaymentBtn.classList.add('hidden');
+                    confirmPaymentBtn.classList.remove('flex');
+                }
+            }
+
             const modal = document.getElementById('receipt-modal');
             modal.classList.remove('hidden');
             modal.classList.add('flex');
@@ -5082,6 +5588,38 @@
             modal.classList.remove('flex');
             currentReceiptOrderId = null;
             pendingReceiptShare = null;
+        }
+
+        document.addEventListener('keydown', event => {
+            if (event.key === 'Escape') {
+                const receiptModal = document.getElementById('receipt-modal');
+                if (receiptModal && !receiptModal.classList.contains('hidden')) {
+                    closeReceiptModal();
+                }
+            }
+        });
+
+        function confirmReceiptPayment() {
+            const orderId = currentReceiptOrderId;
+            if (orderId === null) return;
+
+            const order = orderHistory.find(o => o.id === orderId);
+            if (!order || order.status !== 'pending') return;
+
+            const confirmPaymentBtn = document.getElementById('receipt-confirm-payment-btn');
+            if (confirmPaymentBtn) {
+                confirmPaymentBtn.disabled = true;
+                confirmPaymentBtn.classList.add('opacity-60', 'cursor-not-allowed');
+            }
+
+            selectedHistoryOrderId = orderId;
+            confirmOrderPayment(orderId);
+            document.getElementById('receipt-status-label').textContent = 'Pago / Concluído';
+            if (confirmPaymentBtn) {
+                confirmPaymentBtn.disabled = true;
+                confirmPaymentBtn.classList.add('hidden');
+                confirmPaymentBtn.classList.remove('flex');
+            }
         }
 
         function downloadReceiptImage(blob, fileName) {
@@ -5457,7 +5995,7 @@
                 ` : '';
 
                 return `
-                    <div onclick="selectHistoryOrder(${order.id})" class="cursor-pointer bg-white rounded-2xl p-4 sm:p-5 border transition-all ${isSelected ? 'border-[#073442] ring-2 ring-[#073442]/15 shadow-md' : 'border-slate-200/80 hover:border-slate-300 shadow-sm'}">
+                    <div data-history-order-id="${order.id}" onclick="selectHistoryOrder(${order.id})" class="cursor-pointer bg-white rounded-2xl p-4 sm:p-5 border transition-all ${isSelected ? 'border-[#073442] ring-2 ring-[#073442]/15 shadow-md' : 'border-slate-200/80 hover:border-slate-300 shadow-sm'}">
                         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                             <div class="space-y-1.5 flex-1">
                                 <div class="flex flex-wrap items-center gap-2.5">
@@ -5559,7 +6097,9 @@
                         const prod = products.find(p => Number(p.code) === Number(item.code));
                         if (prod) {
                             const unitsToReturn = Number(item.totalUnits) || (Number(item.qty) * (item.isGrade ? (Number(item.masterQty) || prod.masterQty || 1) : 1)) || 0;
-                                                        prod.qty += unitsToReturn;
+                            prod.qty = getProductUnit(prod) === 'KG'
+                                ? roundKg(prod.qty + unitsToReturn)
+                                : prod.qty + unitsToReturn;
                         }
                     });
                     orderHistory = orderHistory.filter(o => o.id !== id);
@@ -6287,12 +6827,20 @@
             e.preventDefault();
             const name = document.getElementById('prod-name').value.trim();
             const category = document.getElementById('prod-category').value;
-            const qty = parseInt(document.getElementById('prod-qty').value) || 0;
+            const unit = normalizeProductUnit(document.getElementById('prod-unit')?.value);
+            const barcode = String(document.getElementById('prod-barcode')?.value || '').trim();
+            const rawQty = parseFloat(document.getElementById('prod-qty').value) || 0;
+            const qty = unit === 'KG' ? roundKg(rawQty) : Math.max(0, parseInt(document.getElementById('prod-qty').value) || 0);
             const masterQty = parseInt(document.getElementById('prod-master-qty').value) || 12;
             const purchasePrice = parseFloat(document.getElementById('prod-purchase').value) || 0;
             const profitPercent = parseFloat(document.getElementById('prod-profit-percent').value) || 0;
 
             if (!name || purchasePrice <= 0) return;
+            const duplicate = findDuplicateBarcode(barcode);
+            if (duplicate) {
+                showToast(`Este código de barras já pertence ao produto "${duplicate.name}".`, 'error');
+                return;
+            }
 
             const assignedCode = nextSequenceCode++;
             products.push({
@@ -6303,6 +6851,8 @@
                 masterQty,
                 purchasePrice,
                 profitPercent,
+                unit,
+                barcode,
                 image: pendingProductPhotoData || null
             });
 
@@ -6311,6 +6861,9 @@
             document.getElementById('prod-photo-label').textContent = 'Escolher imagem...';
             document.getElementById('prod-photo-preview-box').innerHTML = `<i data-lucide="image" class="w-5 h-5"></i>`;
             document.getElementById('prod-master-qty').value = 12;
+            document.getElementById('prod-unit').value = 'UN';
+            document.getElementById('prod-barcode').value = '';
+            updateProductUnitFields();
             document.getElementById('prod-profit-percent').value = 35;
             document.getElementById('prod-cost-readonly').value = 'R$ 0,00';
             document.getElementById('prod-price-preview').textContent = 'R$ 0,00';
@@ -6341,12 +6894,17 @@
             document.getElementById('edit-prod-code-badge').textContent = `Cód. ${p.code}`;
             document.getElementById('edit-prod-name').value = p.name;
             document.getElementById('edit-prod-category').value = p.category;
-            document.getElementById('edit-prod-qty').value = p.qty;
+            document.getElementById('edit-prod-unit').value = getProductUnit(p);
+            document.getElementById('edit-prod-barcode').value = p.barcode || '';
+            document.getElementById('edit-prod-qty').value = getProductUnit(p) === 'KG'
+                ? Number(p.qty).toFixed(3)
+                : p.qty;
             document.getElementById('edit-prod-master-qty').value = p.masterQty;
             document.getElementById('edit-prod-purchase').value = p.purchasePrice.toFixed(2);
             document.getElementById('edit-prod-profit-percent').value = (p.profitPercent ?? 35).toFixed(2);
 
             editProductPhotoData = p.image || null;
+            updateEditProductUnitFields();
             updateEditPhotoPreviewUI();
             recalcEditFromPurchase();
 
@@ -6437,13 +6995,21 @@
 
             const name = document.getElementById('edit-prod-name').value.trim();
             const category = document.getElementById('edit-prod-category').value;
-            const qty = Math.max(0, parseInt(document.getElementById('edit-prod-qty').value, 10) || 0);
+            const unit = normalizeProductUnit(document.getElementById('edit-prod-unit')?.value);
+            const barcode = String(document.getElementById('edit-prod-barcode')?.value || '').trim();
+            const rawQty = parseFloat(document.getElementById('edit-prod-qty').value) || 0;
+            const qty = unit === 'KG' ? roundKg(rawQty) : Math.max(0, parseInt(document.getElementById('edit-prod-qty').value, 10) || 0);
             const masterQty = Math.max(1, parseInt(document.getElementById('edit-prod-master-qty').value, 10) || 12);
             const purchasePrice = parseFloat(document.getElementById('edit-prod-purchase').value) || 0;
             const profitPercent = parseFloat(document.getElementById('edit-prod-profit-percent').value) || 0;
 
             if (!name || purchasePrice <= 0) {
                 showToast('Preencha corretamente o nome e o preço de compra.', 'error');
+                return;
+            }
+            const duplicate = findDuplicateBarcode(barcode, code);
+            if (duplicate) {
+                showToast(`Este código de barras já pertence ao produto "${duplicate.name}".`, 'error');
                 return;
             }
 
@@ -6453,6 +7019,8 @@
             p.masterQty = masterQty;
             p.purchasePrice = purchasePrice;
             p.profitPercent = profitPercent;
+            p.unit = unit;
+            p.barcode = barcode;
             p.image = editProductPhotoData;
 
             closeEditProductModal();
@@ -6535,7 +7103,10 @@
         function adjustStock(code, delta) {
             const p = products.find(item => item.code === code);
             if (!p) return;
-            p.qty = Math.max(0, p.qty + delta);
+            const unit = getProductUnit(p);
+            p.qty = unit === 'KG'
+                ? roundKg(Math.max(0, p.qty + delta))
+                : Math.max(0, p.qty + delta);
             renderEstoque();
             renderVitrine();
             updateNavStats();
@@ -6562,7 +7133,9 @@
             const search = normalizeText(document.getElementById('estoque-search').value);
 
             const filtered = products.filter(p =>
-                normalizeText(p.name).includes(search) || String(p.code) === search
+                normalizeText(p.name).includes(search) ||
+                String(p.code) === search ||
+                String(p.barcode || '').includes(search)
             );
 
             if (filtered.length === 0) {
@@ -6574,6 +7147,8 @@
                 const unitCost = getUnitCostPrice(p);
                 const unitSale = getUnitSalePrice(p);
                 const profitPct = typeof p.profitPercent === 'number' ? p.profitPercent : 35;
+                const unit = getProductUnit(p);
+                const qtyDisplay = unit === 'KG' ? Number(p.qty).toFixed(3).replace('.', ',') : p.qty;
 
                 const photoThumb = p.image
                     ? `<img src="${p.image}" alt="" class="w-8 h-8 rounded-lg object-contain bg-slate-50 border border-slate-200 flex-shrink-0">`
@@ -6605,7 +7180,7 @@
                        </div>`
                     : `<button type="button" onclick="startInlinePriceEdit(${p.code})" title="Clique para alterar rapidamente o preço de venda"
                         class="group inline-flex items-center justify-end gap-1 font-extrabold text-emerald-700 hover:bg-emerald-50 px-2 py-1 rounded-lg transition">
-                        <span>${formatCurrency(unitSale)}</span>
+                        <span>${formatCurrency(unitSale)} / ${unit}</span>
                         <i data-lucide="pencil" class="w-3 h-3 opacity-0 group-hover:opacity-100 text-emerald-600 transition"></i>
                        </button>`;
 
@@ -6625,7 +7200,7 @@
                         <td class="py-3 px-4">
                             <div class="flex items-center justify-center gap-1.5">
                                 <button onclick="adjustStock(${p.code}, -1)" class="w-6 h-6 rounded-md bg-slate-100 hover:bg-red-100 text-slate-600 hover:text-red-700 font-bold text-xs flex items-center justify-center transition">-</button>
-                                <span class="w-10 text-center font-extrabold text-xs ${p.qty <= 10 ? 'text-red-600' : 'text-slate-800'}">${p.qty}</span>
+                                <span class="w-14 text-center font-extrabold text-xs ${p.qty <= 10 ? 'text-red-600' : 'text-slate-800'}">${qtyDisplay} ${unit}</span>
                                 <button onclick="adjustStock(${p.code}, 1)" class="w-6 h-6 rounded-md bg-slate-100 hover:bg-emerald-100 text-slate-600 hover:text-emerald-700 font-bold text-xs flex items-center justify-center transition">+</button>
                             </div>
                         </td>
@@ -6940,9 +7515,97 @@
             return 'image/jpeg';
         }
 
+        function mapInvoiceXmlUnit(rawUnit) {
+            const normalized = String(rawUnit || '').trim().toUpperCase();
+            const aliases = {
+                'QUILOGRAMA': 'KG', 'QUILO': 'KG', 'KILO': 'KG',
+                'UNIDADE': 'UN', 'UN': 'UN', 'CX': 'CX', 'CAIXA': 'CX',
+                'DZ': 'DZ', 'DUZIA': 'DZ', 'DÚZIA': 'DZ',
+                'BDJ': 'BDJ', 'BANDEJA': 'BDJ', 'LT': 'LT', 'LITRO': 'LT',
+                'PCT': 'PCT', 'PACOTE': 'PCT', 'SACO': 'SACO',
+                'MAÇO': 'MAÇO', 'MACO': 'MAÇO', 'SACHÊ': 'SACHÊ', 'SACHE': 'SACHÊ',
+                'G': 'G', 'GRAMA': 'G'
+            };
+            return normalizeProductUnit(aliases[normalized] || normalized);
+        }
+
+        function getXmlTagText(parent, tagName) {
+            const element = parent.getElementsByTagName(tagName)[0];
+            return element ? String(element.textContent || '').trim() : '';
+        }
+
+        function parseInvoiceXmlText(xmlText) {
+            const parser = new DOMParser();
+            const doc = parser.parseFromString(xmlText, 'application/xml');
+            if (doc.querySelector('parsererror')) throw new Error('XML_INVALID');
+
+            const detElements = Array.from(doc.getElementsByTagName('det'));
+            const defaultCategory = (businessProfile.categories && businessProfile.categories[0]) || 'Geral';
+            const items = detElements.map((det, idx) => {
+                const prod = det.getElementsByTagName('prod')[0];
+                if (!prod) return null;
+                const barcode = getXmlTagText(prod, 'cEAN') || getXmlTagText(prod, 'cEANTrib');
+                const unitRaw = getXmlTagText(prod, 'uCom') || getXmlTagText(prod, 'uTrib');
+                const qty = Number(String(getXmlTagText(prod, 'qCom')).replace(',', '.')) || 1;
+                const purchasePrice = Number(String(getXmlTagText(prod, 'vUnCom')).replace(',', '.')) || 1;
+                const name = getXmlTagText(prod, 'xProd') || `Item ${idx + 1}`;
+                return {
+                    name,
+                    qty,
+                    unitPurchasePrice: purchasePrice,
+                    unit: mapInvoiceXmlUnit(unitRaw),
+                    barcode: barcode && barcode !== 'SEM GTIN' ? barcode : '',
+                    category: defaultCategory
+                };
+            }).filter(Boolean);
+
+            if (items.length === 0) throw new Error('XML_NO_ITEMS');
+            return { items };
+        }
+
         async function handleInvoiceUpload(event) {
             const file = event.target.files[0];
             if (!file) return;
+
+            const lowerName = String(file.name || '').toLowerCase();
+            if (lowerName.endsWith('.xml') || file.type === 'application/xml' || file.type === 'text/xml') {
+                try {
+                    const xmlText = await file.text();
+                    const parsed = parseInvoiceXmlText(xmlText);
+                    const defaultCategory = (businessProfile.categories && businessProfile.categories[0]) || 'Geral';
+                    const generatedInvoiceBarcodes = [];
+                    pendingInvoiceItems = parsed.items.map((item, idx) => {
+                        const matched = findBestProductMatch(item.name || '');
+                        const unit = normalizeProductUnit(item.unit);
+                        const barcode = /^\d+$/.test(String(item.barcode || '').trim()) ? String(item.barcode).trim() : '';
+                        const barcodeMatch = barcode ? products.find(p => String(p.barcode || '').trim() === barcode) : null;
+                        const finalBarcode = barcode || generateNextInternalBarcode(unit, generatedInvoiceBarcodes);
+                        if (!barcode) generatedInvoiceBarcodes.push(finalBarcode);
+                        return {
+                            id: idx,
+                            selected: true,
+                            name: item.name,
+                            qty: unit === 'KG' ? roundKg(item.qty) : Math.max(1, Math.round(item.qty)),
+                            multiplier: 1,
+                            unitPurchasePrice: Math.max(0.01, Number(item.unitPurchasePrice) || 1),
+                            category: (businessProfile.categories || []).includes(item.category) ? item.category : defaultCategory,
+                            unit,
+                            barcode: finalBarcode,
+                            matchedCode: barcodeMatch ? barcodeMatch.code : (matched ? matched.code : null)
+                        };
+                    });
+                    renderInvoiceReviewList();
+                    document.getElementById('invoice-review-box').classList.remove('hidden');
+                    showToast(`${pendingInvoiceItems.length} item(ns) identificado(s) no XML da nota!`, 'success');
+                } catch (err) {
+                    showToast(err.message === 'XML_NO_ITEMS'
+                        ? 'Nenhum item foi encontrado neste XML.'
+                        : 'Não foi possível ler este XML de NF-e/NFC-e.', 'error');
+                } finally {
+                    event.target.value = '';
+                }
+                return;
+            }
 
             const apiKey = String(customGeminiApiKey || '').trim();
             if (!apiKey) {
@@ -6967,10 +7630,12 @@ Para cada produto identificado, retorne:
 - "name": nome claro e padronizado do produto (sem códigos internos confusos do fornecedor)
 - "qty": quantidade numérica comprada (número inteiro ou decimal)
 - "unitPurchasePrice": valor unitário de compra em reais (número decimal, ex: 3.45). Se a nota mostrar apenas o valor total do item, divida pelo qty.
+- "unit": unidade de venda exata entre "UN", "KG", "G", "CX", "DZ", "MAÇO", "BDJ", "LT", "PCT", "SACO", "SACHÊ". Use "KG" quando a unidade comercial ou balança indicar peso.
+- "barcode": código de barras numérico visível, ou "SEM GTIN" quando não houver código.
 - "category": uma das opções exatas: "${catsList}".
 
 Retorne EXCLUSIVAMENTE um JSON válido com a estrutura:
-{ "items": [ { "name": "...", "qty": 10, "unitPurchasePrice": 3.50, "category": "${defaultCategory}" } ] }`;
+{ "items": [ { "name": "...", "qty": 10, "unitPurchasePrice": 3.50, "unit": "UN", "barcode": "789000000001", "category": "${defaultCategory}" } ] }`;
 
                 const allExtractedItems = [];
 
@@ -7011,21 +7676,32 @@ Retorne EXCLUSIVAMENTE um JSON válido com a estrutura:
                     return;
                 }
 
+                const generatedInvoiceBarcodes = [];
                 pendingInvoiceItems = parsed.items.map((item, idx) => {
                     const matched = findBestProductMatch(item.name || '');
                     const validCategory = (businessProfile.categories || []).includes(item.category)
                         ? item.category
                         : defaultCategory;
+                    const unit = normalizeProductUnit(item.unit);
+                    const rawBarcode = String(item.barcode || '').trim();
+                    const barcode = /^\d+$/.test(rawBarcode) && rawBarcode !== '0' ? rawBarcode : '';
+                    const barcodeMatch = barcode ? products.find(p => String(p.barcode || '').trim() === barcode) : null;
+                    const finalBarcode = barcode || generateNextInternalBarcode(unit, generatedInvoiceBarcodes);
+                    if (!barcode) generatedInvoiceBarcodes.push(finalBarcode);
 
                     return {
                         id: idx,
                         selected: true,
                         name: String(item.name || `Item ${idx + 1}`).trim(),
-                        qty: Math.max(1, Math.round(Number(item.qty) || 1)),
+                        qty: unit === 'KG'
+                            ? roundKg(Number(item.qty) || 1)
+                            : Math.max(1, Math.round(Number(item.qty) || 1)),
                         multiplier: 1,
                         unitPurchasePrice: Math.max(0.01, Number(item.unitPurchasePrice) || 1.00),
                         category: validCategory,
-                        matchedCode: matched ? matched.code : null
+                        unit,
+                        barcode: finalBarcode,
+                        matchedCode: barcodeMatch ? barcodeMatch.code : (matched ? matched.code : null)
                     };
                 });
 
@@ -7081,10 +7757,22 @@ Retorne EXCLUSIVAMENTE um JSON válido com a estrutura:
                             </select>
                         </div>
 
+                        <div class="lg:col-span-2">
+                            <span class="text-[9px] font-bold text-slate-400 block">Unidade de Venda</span>
+                            <select onchange="pendingInvoiceItems[${idx}].unit = normalizeProductUnit(this.value); pendingInvoiceItems[${idx}].barcode = generateNextInternalBarcode(this.value, pendingInvoiceItems.map((other, otherIdx) => otherIdx === ${idx} ? '' : other.barcode)); renderInvoiceReviewList();" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg font-semibold text-slate-700">
+                                ${['UN','KG','G','CX','DZ','MAÇO','BDJ','LT','PCT','SACO','SACHÊ'].map(unit => `<option value="${unit}" ${item.unit === unit ? 'selected' : ''}>${unit}</option>`).join('')}
+                            </select>
+                        </div>
+
+                        <div class="lg:col-span-2">
+                            <span class="text-[9px] font-bold text-slate-400 block">Código de Barras</span>
+                            <input type="text" inputmode="numeric" value="${item.barcode || ''}" oninput="pendingInvoiceItems[${idx}].barcode = this.value.trim()" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg font-bold text-slate-700">
+                        </div>
+
                         <div class="lg:col-span-2 flex items-center gap-1.5">
                             <div class="flex-1">
                                 <span class="text-[9px] font-bold text-slate-400 block">Qtd Nota</span>
-                                <input type="number" min="1" value="${item.qty}" oninput="pendingInvoiceItems[${idx}].qty = Math.max(1, parseInt(this.value) || 1)" class="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg font-bold text-center">
+                                <input type="number" min="${item.unit === 'KG' ? '0.001' : '1'}" step="${item.unit === 'KG' ? '0.001' : '1'}" value="${item.qty}" oninput="pendingInvoiceItems[${idx}].qty = pendingInvoiceItems[${idx}].unit === 'KG' ? roundKg(parseFloat(String(this.value).replace(',', '.')) || 0) : Math.max(1, parseInt(this.value) || 1)" class="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg font-bold text-center">
                             </div>
                             <span class="text-slate-400 font-bold pt-3">×</span>
                             <div class="flex-1">
@@ -7119,15 +7807,25 @@ Retorne EXCLUSIVAMENTE um JSON válido com a estrutura:
 
             selectedItems.forEach(item => {
                 const totalUnitsToAdd = item.qty * item.multiplier;
+                const unit = normalizeProductUnit(item.unit);
                 const effectiveUnitPurchase = item.multiplier > 1
                     ? Number((item.unitPurchasePrice / item.multiplier).toFixed(2))
                     : item.unitPurchasePrice;
 
-                if (item.matchedCode !== null) {
-                    const existing = products.find(p => p.code === item.matchedCode);
+                const barcodeExisting = String(item.barcode || '').trim()
+                    ? products.find(p => String(p.barcode || '').trim() === String(item.barcode).trim())
+                    : null;
+                const targetCode = barcodeExisting ? barcodeExisting.code : item.matchedCode;
+
+                if (targetCode !== null) {
+                    const existing = products.find(p => p.code === targetCode);
                     if (existing) {
-                        existing.qty += totalUnitsToAdd;
+                        existing.qty = unit === 'KG'
+                            ? roundKg(existing.qty + totalUnitsToAdd)
+                            : existing.qty + totalUnitsToAdd;
                         existing.masterQty = item.multiplier;
+                        existing.unit = unit;
+                        if (String(item.barcode || '').trim()) existing.barcode = String(item.barcode).trim();
                         if (effectiveUnitPurchase > 0) {
                             existing.purchasePrice = effectiveUnitPurchase;
                         }
@@ -7145,6 +7843,8 @@ Retorne EXCLUSIVAMENTE um JSON válido com a estrutura:
                     masterQty: item.multiplier,
                     purchasePrice: effectiveUnitPurchase > 0 ? effectiveUnitPurchase : 1.00,
                     profitPercent: 35,
+                    unit,
+                    barcode: String(item.barcode || '').trim(),
                     image: null
                 });
                 createdCount++;
@@ -7383,12 +8083,27 @@ Retorne EXCLUSIVAMENTE um JSON válido com a estrutura:
         // =========================================================================
         // INICIALIZAÇÃO DO SISTEMA
         // =========================================================================
-        document.addEventListener('DOMContentLoaded', () => {
-            const hasSavedData = loadSystemState();
+        document.addEventListener('DOMContentLoaded', async () => {
+            window.addEventListener('offline', () => setCloudSyncStatus('offline'));
+            window.addEventListener('online', () => {
+                setCloudSyncStatus('syncing');
+                if (firebaseReady && firebaseUser) pushStateToCloud(true);
+            });
+
+            const hasSavedData = await loadSystemState();
+            const balcaoRapidoCheckbox = document.getElementById('pdv-balcao-rapido');
+            if (balcaoRapidoCheckbox) {
+                let storedBalcao = false;
+                try { storedBalcao = localStorage.getItem('vipVendas_pdv_balcaoRapido') === 'true'; } catch (e) {}
+                balcaoRapidoCheckbox.checked = storedBalcao;
+                togglePdvBalcaoRapido(storedBalcao);
+            }
 
             applyBusinessProfileEverywhere();
             renderVisualBrandingEverywhere();
             setupMobileHomeScreenIcon();
+            setupPwaInstallAndServiceWorker();
+            updateProductUnitFields();
 
             applyBannerTheme(
                 bannerThemeState.startColor,
