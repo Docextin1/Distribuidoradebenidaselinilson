@@ -1882,7 +1882,7 @@
                             </li>
                             <li class="flex items-start gap-2">
                                 <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5"></i>
-                                <span><strong>Banner Multiplataforma (Celular & Computador) + Logo com IA:</strong> Ajuste fluido automático da imagem do banner para preencher toda a largura sem faixas laterais no computador e encaixe perfeito no celular, com seletor de modo de exibição e estilização por IA.</span>
+                                <span><strong>Banner Multiplataforma (Celular & Computador) + Logo com IA:</strong> Exibição da imagem inteira do banner, sem cortes, no computador e no celular, com opção de fundo liso ou desfocado e estilização por IA.</span>
                             </li>
                             <li class="flex items-start gap-2">
                                 <i data-lucide="check-circle-2" class="w-4 h-4 text-emerald-600 flex-shrink-0 mt-0.5"></i>
@@ -2094,7 +2094,7 @@
                                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
                                         <button type="button" id="btn-banner-fit-cover" onclick="setBannerFitMode('cover')" class="py-1.5 px-2.5 rounded-lg text-[11px] font-extrabold border transition flex items-center justify-center gap-1.5 bg-[#073442] text-white border-[#073442]">
                                             <i data-lucide="maximize-2" class="w-3 h-3 text-amber-400"></i>
-                                            Preencher 100% (Sem Bordas)
+                                            Imagem inteira (fundo liso)
                                         </button>
                                         <button type="button" id="btn-banner-fit-backdrop" onclick="setBannerFitMode('backdrop')" class="py-1.5 px-2.5 rounded-lg text-[11px] font-bold border transition flex items-center justify-center gap-1.5 bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100">
                                             <i data-lucide="frame" class="w-3 h-3"></i>
@@ -2578,7 +2578,7 @@
         let brandVisualState = {
             customLogo: null,       // DataURL PNG/JPEG ou string SVG
             customBanner: null,     // DataURL PNG/JPEG ou string SVG
-            bannerFitMode: 'cover'  // 'cover' (100% preenchido sem sobras laterais no PC/Celular) | 'backdrop' (inteira + fundo desfocado)
+            bannerFitMode: 'cover'  // 'cover' (imagem inteira com fundo liso) | 'backdrop' (imagem inteira com fundo desfocado)
         };
 
         let businessProfile = {
@@ -2873,8 +2873,8 @@
             saveSystemState();
             showToast(
                 brandVisualState.bannerFitMode === 'cover'
-                    ? 'Modo Preencher 100% ativado (sem faixas laterais no PC e celular)!'
-                    : 'Modo Inteira + Fundo Desfocado ativado!',
+                    ? 'Modo Imagem inteira (fundo liso) ativado!'
+                    : 'Modo Imagem inteira com fundo desfocado ativado!',
                 'info'
             );
         }
@@ -2884,7 +2884,7 @@
             const isSvgBanner = bannerSource.trim().startsWith('<svg');
 
             if (isSvgBanner) {
-                return `<div class="w-full h-full flex items-center justify-center overflow-hidden [&>svg]:w-full [&>svg]:h-full [&>svg]:object-cover">${bannerSource}</div>`;
+                return `<div class="w-full h-full flex items-center justify-center overflow-hidden bg-slate-100 [&>svg]:w-full [&>svg]:h-full [&>svg]:object-contain">${bannerSource}</div>`;
             }
 
             if (fitMode === 'backdrop') {
@@ -2897,8 +2897,8 @@
             }
 
             return `
-                <div class="relative w-full ${isPreview ? 'h-full' : 'min-h-[145px] sm:min-h-[175px] lg:min-h-[195px] h-full'} overflow-hidden flex items-center justify-center">
-                    <img src="${bannerSource}" alt="${businessProfile.businessName}" class="w-full h-full ${isPreview ? 'max-h-36' : 'max-h-[205px] sm:max-h-[220px]'} object-cover object-center block">
+                <div class="relative w-full ${isPreview ? 'h-full' : 'min-h-[145px] sm:min-h-[175px] lg:min-h-[195px] h-full'} overflow-hidden flex items-center justify-center bg-slate-100">
+                    <img src="${bannerSource}" alt="${businessProfile.businessName}" class="w-full h-full ${isPreview ? 'max-h-36' : 'max-h-[205px] sm:max-h-[220px]'} object-contain object-center block">
                 </div>
             `;
         }
@@ -3017,7 +3017,7 @@
                     showToast('Nova Logo carregada e ajustada com sucesso!', 'success');
                 } else {
                     brandVisualState.customBanner = await optimizeUploadedImagePreserveRatio(file, 1360, 460, false);
-                    showToast('Banner multiplataforma carregado! Ajustado para celular e computador sem faixas laterais.', 'success');
+                    showToast('Banner carregado e ajustado para aparecer por completo no celular e computador.', 'success');
                 }
                 renderVisualBrandingEverywhere();
                 setupMobileHomeScreenIcon();
@@ -3101,7 +3101,7 @@
                 const viewBox = isLogo ? '0 0 400 320' : '0 0 1120 260';
                 const assetRole = isLogo
                     ? `uma LOGO emblemática profissional (viewBox="${viewBox}") para "${businessProfile.businessName}"`
-                    : `um BANNER panorâmico moderno responsivo (viewBox="${viewBox}" preserveAspectRatio="xMidYMid slice") para "${businessProfile.businessName}" com o título "${businessProfile.bannerTitle}" e subtítulo "${businessProfile.bannerSubtitle}"`;
+                    : `um BANNER panorâmico moderno responsivo (viewBox="${viewBox}" preserveAspectRatio="xMidYMid meet") para "${businessProfile.businessName}" com o título "${businessProfile.bannerTitle}" e subtítulo "${businessProfile.bannerSubtitle}"`;
 
                 const systemInstruction = `Você é um designer gráfico especialista em identidade visual vetorial (SVG).
                 Crie ${assetRole}.
