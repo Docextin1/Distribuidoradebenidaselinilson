@@ -37,6 +37,249 @@
             font-family: 'Inter', sans-serif;
             background-color: #f4f6f9;
         }
+        body.pdv-mode {
+            height: 100dvh;
+            min-height: 0;
+            overflow: hidden;
+        }
+        body.pdv-mode #header-banner-card,
+        body.pdv-mode footer {
+            display: none;
+        }
+        body.pdv-mode #main-banner > .max-w-7xl > div:first-child {
+            display: none;
+        }
+        body.pdv-mode #main-banner > .max-w-7xl {
+            padding-top: 0.2rem;
+            padding-bottom: 0.2rem;
+        }
+        body.pdv-mode #main-banner nav {
+            margin-top: 0;
+            padding-top: 0;
+            border-top: 0;
+        }
+        body.pdv-mode #main-nav-tabs {
+            flex-wrap: nowrap;
+            overflow-x: auto;
+            flex: 1 1 auto;
+            min-width: 0;
+            scrollbar-width: thin;
+        }
+        body.pdv-mode #main-nav-tabs > button {
+            flex: 0 0 auto;
+            padding: 0.4rem 0.6rem;
+            font-size: 0.75rem;
+        }
+        body.pdv-mode main {
+            min-height: 0;
+            height: 0;
+            overflow: hidden;
+            padding-top: 0.5rem;
+            padding-bottom: 0.5rem;
+        }
+        body.pdv-mode #tab-vendas {
+            height: 100%;
+            overflow: hidden;
+        }
+        body.pdv-mode #tab-vendas > .grid {
+            height: 100%;
+            min-height: 0;
+            gap: 0.75rem;
+        }
+        body.pdv-mode #tab-vendas > .grid > div {
+            min-height: 0;
+            overflow: hidden;
+        }
+        body.pdv-mode #tab-vendas > .grid > div > .bg-white {
+            display: flex;
+            flex-direction: column;
+            height: 100%;
+            min-height: 0;
+            padding: 0.65rem;
+            overflow: hidden;
+        }
+        body.pdv-mode #tab-vendas > .grid > div:first-child > .bg-white > #header-logo-link {
+            display: flex;
+            flex: 0 0 auto;
+            align-self: center;
+            justify-content: center;
+            margin-top: auto;
+            padding-top: 0.35rem;
+        }
+        body.pdv-mode #tab-vendas > .grid > div:first-child > .bg-white > h2 {
+            display: none;
+        }
+        body.pdv-mode #tab-vendas > .grid > div:first-child > .bg-white > form {
+            gap: 0;
+        }
+        body.pdv-mode #tab-vendas > .grid > div:first-child > .bg-white > form.space-y-4 > :not([hidden]) ~ :not([hidden]) {
+            margin-top: 0.4rem;
+        }
+        body.pdv-mode #tab-vendas > .grid > div:first-child > .bg-white > form label {
+            margin-bottom: 0.1rem;
+            font-size: 0.68rem;
+        }
+        body.pdv-mode #tab-vendas #pdv-client-input,
+        body.pdv-mode #tab-vendas #pdv-product-query,
+        body.pdv-mode #tab-vendas #pdv-qty-input {
+            padding-top: 0.45rem;
+            padding-bottom: 0.45rem;
+        }
+        body.pdv-mode #tab-vendas #pdv-selected-info {
+            padding: 0.45rem;
+        }
+        body.pdv-mode #tab-vendas #pdv-balcao-rapido {
+            margin-top: 0.2rem;
+        }
+        body.pdv-mode #tab-vendas > .grid > div:first-child > .bg-white > form > .grid {
+            gap: 0.4rem;
+        }
+        body.pdv-mode #tab-vendas > .grid > div:last-child > .bg-white {
+            display: flex;
+            flex-direction: column;
+        }
+        body.pdv-mode #tab-vendas > .grid > div:last-child > .bg-white > .border-t {
+            flex: 0 0 auto;
+            padding-top: 0.55rem;
+        }
+        body.pdv-mode #tab-vendas > .grid > div:last-child > .bg-white > div:first-child {
+            padding-bottom: 0.35rem;
+        }
+        body.pdv-mode #tab-vendas > .grid > div:last-child > .bg-white > div:first-child h2 {
+            font-size: 0.95rem;
+            line-height: 1.2;
+        }
+        body.pdv-mode #tab-vendas > .grid > div:last-child > .bg-white > div:first-child p {
+            margin-top: 0.1rem;
+        }
+        body.pdv-mode #tab-vendas .sticky {
+            position: static;
+            top: auto;
+        }
+        body.pdv-mode #pdv-cart-items {
+            flex: 1 1 auto;
+            min-height: 0;
+            max-height: none;
+            padding-top: 0.45rem;
+            padding-bottom: 0.45rem;
+            overflow-y: auto;
+            overscroll-behavior: contain;
+        }
+        body.pdv-mode #pdv-discount-total-panel {
+            gap: 0.4rem;
+            padding: 0.45rem 0.6rem;
+        }
+        body.pdv-mode #pdv-discount-total-panel label {
+            margin-bottom: 0.2rem;
+        }
+        body.pdv-mode #pdv-discount-percent,
+        body.pdv-mode #pdv-total-input,
+        body.pdv-mode #pdv-payment-method,
+        body.pdv-mode #pdv-received {
+            padding-top: 0.4rem;
+            padding-bottom: 0.4rem;
+        }
+        body.pdv-mode #tab-vendas > .grid > div:last-child > .bg-white > .border-t.space-y-3 > :not([hidden]) ~ :not([hidden]) {
+            margin-top: 0.5rem;
+        }
+        body.pdv-mode #pdv-change-box {
+            padding-top: 0.35rem;
+            padding-bottom: 0.35rem;
+        }
+        body.pdv-mode #tab-vendas > .grid > div:last-child > .bg-white > .border-t button[onclick="finalizeSale()"] {
+            padding-top: 0.65rem;
+            padding-bottom: 0.65rem;
+        }
+        @media (max-width: 1023px) {
+            body.pdv-mode {
+                height: auto;
+                min-height: 100dvh;
+                overflow-x: hidden;
+                overflow-y: auto;
+            }
+            body.pdv-mode main {
+                height: auto;
+                overflow: visible;
+            }
+            body.pdv-mode #tab-vendas {
+                height: auto;
+                overflow: visible;
+            }
+            body.pdv-mode #tab-vendas > .grid {
+                height: auto;
+                grid-template-rows: auto;
+                grid-template-columns: minmax(0, 1fr);
+            }
+            body.pdv-mode #tab-vendas > .grid > div {
+                overflow: visible;
+            }
+            body.pdv-mode #tab-vendas > .grid > div > .bg-white {
+                height: auto;
+                overflow: visible;
+            }
+            body.pdv-mode #pdv-cart-items {
+                flex: 0 0 auto;
+                overflow: visible;
+            }
+        }
+        @media (max-width: 640px) {
+            body.pdv-mode #main-banner > .max-w-7xl {
+                padding-top: 1rem;
+                padding-bottom: 1rem;
+            }
+            body.pdv-mode #main-banner > .max-w-7xl > div:first-child {
+                display: flex;
+            }
+            body.pdv-mode #header-banner-card {
+                display: flex;
+            }
+            body.pdv-mode #main-banner nav {
+                gap: 0.25rem;
+            }
+            body.pdv-mode #nav-cloud-auth-box,
+            body.pdv-mode #pwa-install-btn,
+            body.pdv-mode #main-banner nav > div:last-child > div:last-child {
+                display: none !important;
+            }
+            body.pdv-mode #main-nav-tabs {
+                width: 100%;
+            }
+            body.pdv-mode #tab-vendas > .grid > div:first-child > .bg-white > form > .grid {
+                grid-template-columns: repeat(3, minmax(0, 1fr));
+                align-items: stretch;
+            }
+            body.pdv-mode #tab-vendas #pdv-weight-controls.grid {
+                grid-column: 1 / -1;
+            }
+            body.pdv-mode #tab-vendas #pdv-is-grade + div {
+                min-width: 0;
+            }
+            body.pdv-mode #tab-vendas > .grid > div:first-child > .bg-white > form > .grid button[type="submit"] {
+                padding: 0.4rem 0.3rem;
+                font-size: 0.65rem;
+                line-height: 1rem;
+            }
+            body.pdv-mode #tab-vendas > .grid > div:first-child > .bg-white > form > .grid label {
+                padding: 0.4rem;
+                font-size: 0.62rem;
+            }
+            body.pdv-mode #tab-vendas > .grid > div > .bg-white {
+                border-radius: 0.85rem;
+            }
+            body.pdv-mode #tab-vendas .space-y-4 > :not([hidden]) ~ :not([hidden]) {
+                margin-top: 0.4rem;
+            }
+            body.pdv-mode #tab-vendas > .grid > div:last-child > .bg-white > .border-t {
+                padding-top: 0.4rem;
+            }
+            body.pdv-mode #tab-vendas > .grid > div:last-child > .bg-white > .border-t.space-y-3 > :not([hidden]) ~ :not([hidden]) {
+                margin-top: 0.45rem;
+            }
+            body.pdv-mode #tab-vendas > .grid > div:last-child > .bg-white > .border-t button[onclick="finalizeSale()"] {
+                padding-top: 0.6rem;
+                padding-bottom: 0.6rem;
+            }
+        }
         .font-display {
             font-family: 'Montserrat', sans-serif;
         }
@@ -467,7 +710,7 @@
                 
                 <!-- ESQUERDA: LOGO (PADRÃO SVG OU PERSONALIZADA) -->
                 <div class="flex-shrink-0 flex items-center justify-center lg:justify-start">
-                    <div class="relative group cursor-pointer" onclick="switchTab('vitrine')" title="Voltar para Vitrine">
+                    <div id="header-logo-link" class="relative group cursor-pointer" onclick="switchTab('vitrine')" title="Voltar para Vitrine">
                         <div class="absolute inset-2 bg-amber-400/20 rounded-full blur-xl group-hover:bg-amber-400/30 transition"></div>
                         <div id="header-logo-container" class="relative z-10 transform group-hover:scale-[1.02] transition-transform duration-300 flex items-center justify-center">
                             <!-- Renderizado via JS (SVG padrão ou imagem/SVG personalizado) -->
@@ -773,7 +1016,7 @@
                                 <span id="pdv-subtotal" class="font-semibold">R$ 0,00</span>
                             </div>
 
-                            <div class="grid grid-cols-12 gap-2.5 items-center bg-slate-50 p-3 rounded-xl border border-slate-200/80">
+                            <div id="pdv-discount-total-panel" class="grid grid-cols-12 gap-2.5 items-center bg-slate-50 p-3 rounded-xl border border-slate-200/80">
                                 <div class="col-span-5">
                                     <label for="pdv-discount-percent" class="block text-[11px] font-bold text-amber-800 mb-1">Desconto (%)</label>
                                     <div class="relative">
@@ -2305,6 +2548,8 @@
         let inlineEditingPriceCode = null;
         let inlineEditingProfitCode = null;
         let currentPdvDiscountPercent = 0;
+        let pdvLogoOriginalParent = null;
+        let pdvLogoOriginalNextSibling = null;
 
         // Estado da Nuvem Firebase (Isolado por conta Google: usuarios/{uid}/...)
         let firebaseReady = false;
@@ -4822,6 +5067,34 @@
             lucide.createIcons();
         }
 
+        function moveHeaderLogoForPdv(isPdv) {
+            const logoLink = document.getElementById('header-logo-link');
+            const settingsTab = document.getElementById('tab-btn-configuracao');
+            if (!logoLink || !settingsTab) return;
+
+            const shouldMoveToPdv = isPdv && !window.matchMedia('(max-width: 640px)').matches;
+            if (shouldMoveToPdv) {
+                if (!pdvLogoOriginalParent) {
+                    pdvLogoOriginalParent = logoLink.parentNode;
+                    pdvLogoOriginalNextSibling = logoLink.nextSibling;
+                }
+                const pdvForm = document.querySelector('#tab-vendas > .grid > div:first-child > .bg-white > form');
+                if (pdvForm) pdvForm.after(logoLink);
+                else settingsTab.after(logoLink);
+            } else if (pdvLogoOriginalParent && logoLink.parentNode !== pdvLogoOriginalParent) {
+                pdvLogoOriginalParent.insertBefore(
+                    logoLink,
+                    pdvLogoOriginalNextSibling && pdvLogoOriginalNextSibling.parentNode === pdvLogoOriginalParent
+                        ? pdvLogoOriginalNextSibling
+                        : null
+                );
+            }
+        }
+
+        window.addEventListener('resize', () => {
+            if (document.body.classList.contains('pdv-mode')) moveHeaderLogoForPdv(true);
+        });
+
         function switchTab(tabId) {
             if (tabId !== 'configuracao' && !adminRole && tabVisibility[tabId] && !tabVisibility[tabId].enabled) {
                 showToast('Esta aba está desativada no momento.', 'error');
@@ -4830,6 +5103,8 @@
 
             const target = document.getElementById(`tab-${tabId}`);
             if (!target) return;
+            document.body.classList.toggle('pdv-mode', tabId === 'vendas');
+            moveHeaderLogoForPdv(tabId === 'vendas');
 
             document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
             target.classList.remove('hidden');
@@ -5346,6 +5621,7 @@
                 if (totalInput) totalInput.value = '0.00';
                 currentPdvDiscountPercent = 0;
                 calculateChange();
+                container.scrollTop = 0;
                 lucide.createIcons();
                 return;
             }
@@ -5385,6 +5661,9 @@
             }
             calculateChange();
             lucide.createIcons();
+            requestAnimationFrame(() => {
+                container.scrollTop = container.scrollHeight;
+            });
         }
 
         function calculateChange() {
