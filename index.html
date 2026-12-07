@@ -6738,6 +6738,14 @@
             renderHistorico();
         }
 
+        function getOrderIdHandlerArgument(orderId) {
+            return JSON.stringify(orderId)
+                .replace(/&/g, '&amp;')
+                .replace(/"/g, '&quot;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;');
+        }
+
         function renderHistorico() {
             sanitizeAndNormalizeOrders();
             const list = document.getElementById('historico-list');
@@ -6812,6 +6820,7 @@
             }
 
             list.innerHTML = filtered.map(order => {
+                const orderIdArgument = getOrderIdHandlerArgument(order.id);
                 const isSelected = selectedHistoryOrderId === order.id;
 
                 let statusBadge = '';
@@ -6889,7 +6898,7 @@
                 ` : '';
 
                 return `
-                    <div data-history-order-id="${order.id}" onclick="selectHistoryOrder(${order.id})" class="cursor-pointer bg-white rounded-2xl p-4 sm:p-5 border transition-all ${isSelected ? 'border-[#073442] ring-2 ring-[#073442]/15 shadow-md' : 'border-slate-200/80 hover:border-slate-300 shadow-sm'}">
+                    <div data-history-order-id="${order.id}" onclick="selectHistoryOrder(${orderIdArgument})" class="cursor-pointer bg-white rounded-2xl p-4 sm:p-5 border transition-all ${isSelected ? 'border-[#073442] ring-2 ring-[#073442]/15 shadow-md' : 'border-slate-200/80 hover:border-slate-300 shadow-sm'}">
                         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                             <div class="space-y-1.5 flex-1">
                                 <div class="flex flex-wrap items-center gap-2.5">
@@ -6923,24 +6932,24 @@
                                     <span class="text-lg font-black ${order.status === 'cancelled' ? 'line-through text-slate-400' : 'text-slate-900'}">${formatCurrency(order.total)}</span>
                                 </div>
 
-                                <button type="button" onclick="event.stopPropagation(); openReceiptModal(${order.id})" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-xl transition flex items-center gap-1.5" title="Emitir / Imprimir Comprovante">
+                                <button type="button" onclick="event.stopPropagation(); openReceiptModal(${orderIdArgument})" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-xl transition flex items-center gap-1.5" title="Emitir / Imprimir Comprovante">
                                     <i data-lucide="printer" class="w-4 h-4 text-[#073442]"></i>
                                     Comprovante
                                 </button>
 
                                 ${order.status === 'pending' ? `
-                                    <button type="button" onclick="event.stopPropagation(); confirmOrderPayment(${order.id})" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold rounded-xl shadow-sm transition flex items-center gap-1.5">
+                                    <button type="button" onclick="event.stopPropagation(); confirmOrderPayment(${orderIdArgument})" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold rounded-xl shadow-sm transition flex items-center gap-1.5">
                                         <i data-lucide="check-circle" class="w-4 h-4"></i>
                                         Confirmar Pago
                                     </button>
-                                    <button type="button" onclick="event.stopPropagation(); cancelPendingOrder(${order.id})" class="px-3.5 py-2 bg-red-50 hover:bg-red-600 text-red-600 hover:text-white border border-red-200 text-xs font-bold rounded-xl transition flex items-center gap-1.5">
+                                    <button type="button" onclick="event.stopPropagation(); cancelPendingOrder(${orderIdArgument})" class="px-3.5 py-2 bg-red-50 hover:bg-red-600 text-red-600 hover:text-white border border-red-200 text-xs font-bold rounded-xl transition flex items-center gap-1.5">
                                         <i data-lucide="x-circle" class="w-4 h-4"></i>
                                         Cancelar Pedido
                                     </button>
                                 ` : ''}
 
                                 ${order.status === 'paid' ? `
-                                    <button type="button" onclick="event.stopPropagation(); cancelPendingOrder(${order.id})" class="px-3.5 py-2 bg-red-50 hover:bg-red-600 text-red-600 hover:text-white border border-red-200 text-xs font-bold rounded-xl transition flex items-center gap-1.5" title="Cancela a venda paga, devolve itens ao estoque e estorna o faturamento">
+                                    <button type="button" onclick="event.stopPropagation(); cancelPendingOrder(${orderIdArgument})" class="px-3.5 py-2 bg-red-50 hover:bg-red-600 text-red-600 hover:text-white border border-red-200 text-xs font-bold rounded-xl transition flex items-center gap-1.5" title="Cancela a venda paga, devolve itens ao estoque e estorna o faturamento">
                                         <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
                                         Cancelar / Estornar
                                     </button>
