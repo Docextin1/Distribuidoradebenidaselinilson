@@ -282,6 +282,192 @@
                 padding-bottom: 0.6rem;
             }
         }
+        @media (max-width: 640px) {
+            #tab-estoque {
+                min-width: 0;
+            }
+            #tab-estoque > .flex {
+                gap: 0.375rem;
+                padding: 0.25rem;
+            }
+            #tab-estoque > .flex > button {
+                min-width: 0;
+                padding: 0.5rem 0.375rem;
+                font-size: 0.68rem;
+                line-height: 1.15;
+            }
+            #tab-estoque .overflow-x-auto {
+                max-width: 100%;
+                min-width: 0;
+                overscroll-behavior-x: contain;
+                scrollbar-width: thin;
+                -webkit-overflow-scrolling: touch;
+            }
+            #estoque-subtab-produtos .overflow-x-auto table {
+                min-width: 750px;
+                table-layout: fixed;
+            }
+            #estoque-subtab-produtos .overflow-x-auto th,
+            #estoque-subtab-produtos .overflow-x-auto td,
+            #estoque-subtab-tags .overflow-x-auto th,
+            #estoque-subtab-tags .overflow-x-auto td,
+            #estoque-subtab-validades .overflow-x-auto th,
+            #estoque-subtab-validades .overflow-x-auto td {
+                padding: 0.4rem 0.3rem;
+                font-size: 0.65rem;
+            }
+            #estoque-subtab-produtos .overflow-x-auto th:nth-child(1),
+            #estoque-subtab-produtos .overflow-x-auto td:nth-child(1) { width: 42px; }
+            #estoque-subtab-produtos .overflow-x-auto th:nth-child(2),
+            #estoque-subtab-produtos .overflow-x-auto td:nth-child(2) { width: 155px; }
+            #estoque-subtab-produtos .overflow-x-auto th:nth-child(3),
+            #estoque-subtab-produtos .overflow-x-auto td:nth-child(3) { width: 62px; }
+            #estoque-subtab-produtos .overflow-x-auto th:nth-child(4),
+            #estoque-subtab-produtos .overflow-x-auto td:nth-child(4) { width: 52px; }
+            #estoque-subtab-produtos .overflow-x-auto th:nth-child(5),
+            #estoque-subtab-produtos .overflow-x-auto td:nth-child(5) { width: 90px; }
+            #estoque-subtab-produtos .overflow-x-auto th:nth-child(6),
+            #estoque-subtab-produtos .overflow-x-auto td:nth-child(6) { width: 54px; }
+            #estoque-subtab-produtos .overflow-x-auto th:nth-child(7),
+            #estoque-subtab-produtos .overflow-x-auto td:nth-child(7) { width: 55px; }
+            #estoque-subtab-produtos .overflow-x-auto th:nth-child(8),
+            #estoque-subtab-produtos .overflow-x-auto td:nth-child(8) { width: 70px; }
+            #estoque-subtab-produtos .overflow-x-auto th:nth-child(9),
+            #estoque-subtab-produtos .overflow-x-auto td:nth-child(9) { width: 112px; }
+            #estoque-subtab-produtos .overflow-x-auto th:nth-child(10),
+            #estoque-subtab-produtos .overflow-x-auto td:nth-child(10) { width: 58px; }
+            #estoque-subtab-produtos .overflow-x-auto th:first-child {
+                white-space: normal;
+                line-height: 1.1;
+            }
+            #estoque-subtab-produtos .overflow-x-auto td:first-child > span {
+                padding: 0.2rem 0.25rem;
+                font-size: 0.6rem;
+            }
+            #estoque-subtab-produtos .overflow-x-auto td:nth-child(2) > div {
+                min-width: 0;
+                gap: 0.4rem;
+            }
+            #estoque-subtab-produtos .stock-product-thumb {
+                width: 2.5rem;
+                height: 2.5rem;
+            }
+            #estoque-subtab-produtos .stock-product-name,
+            #estoque-subtab-produtos .overflow-x-auto td:nth-child(3),
+            #estoque-subtab-produtos .overflow-x-auto td:nth-child(4),
+            #estoque-subtab-produtos .overflow-x-auto td:nth-child(6),
+            #estoque-subtab-produtos .overflow-x-auto td:nth-child(7),
+            #estoque-subtab-produtos .overflow-x-auto td:nth-child(8) {
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+            #estoque-subtab-produtos .stock-product-name {
+                min-width: 0;
+            }
+            #estoque-subtab-produtos .overflow-x-auto td:nth-child(5) > div {
+                gap: 0.25rem;
+            }
+            #estoque-subtab-produtos .overflow-x-auto td:nth-child(5) button {
+                width: 1.125rem;
+                height: 1.125rem;
+                flex: 0 0 auto;
+            }
+            #estoque-subtab-produtos .overflow-x-auto td:nth-child(5) span {
+                width: 2.25rem;
+                font-size: 0.6rem;
+            }
+            #estoque-subtab-produtos .overflow-x-auto td:nth-child(9) button {
+                gap: 0.2rem;
+                padding-right: 0.25rem;
+                padding-left: 0.25rem;
+                font-size: 0.6rem;
+                white-space: nowrap;
+            }
+            #estoque-subtab-produtos .overflow-x-auto td:nth-child(8) input {
+                width: 2.5rem;
+                padding-right: 0.2rem;
+                padding-left: 0.2rem;
+            }
+            #estoque-subtab-produtos .overflow-x-auto td:nth-child(8) button,
+            #estoque-subtab-produtos .overflow-x-auto td:nth-child(10) button {
+                padding: 0.25rem;
+            }
+            #estoque-subtab-produtos .overflow-x-auto td:nth-child(10) > div {
+                gap: 0;
+            }
+            #estoque-subtab-tags .overflow-x-auto table {
+                min-width: 390px;
+                table-layout: fixed;
+            }
+            #estoque-subtab-tags .overflow-x-auto th:nth-child(1),
+            #estoque-subtab-tags .overflow-x-auto td:nth-child(1) { width: 34px; }
+            #estoque-subtab-tags .overflow-x-auto th:nth-child(2),
+            #estoque-subtab-tags .overflow-x-auto td:nth-child(2) { width: 40px; }
+            #estoque-subtab-tags .overflow-x-auto th:nth-child(3),
+            #estoque-subtab-tags .overflow-x-auto td:nth-child(3) { width: 92px; }
+            #estoque-subtab-tags .overflow-x-auto th:nth-child(4),
+            #estoque-subtab-tags .overflow-x-auto td:nth-child(4) { width: 112px; }
+            #estoque-subtab-tags .overflow-x-auto th:nth-child(5),
+            #estoque-subtab-tags .overflow-x-auto td:nth-child(5) { width: 112px; }
+            #estoque-subtab-tags .overflow-x-auto td:nth-child(3),
+            #estoque-subtab-tags .overflow-x-auto td:nth-child(5) {
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+            #estoque-subtab-tags .overflow-x-auto td:nth-child(4) {
+                overflow-wrap: anywhere;
+            }
+            #estoque-subtab-validades .overflow-x-auto table {
+                min-width: 420px;
+                table-layout: fixed;
+            }
+            #estoque-subtab-validades .overflow-x-auto th:nth-child(1),
+            #estoque-subtab-validades .overflow-x-auto td:nth-child(1) { width: 40px; }
+            #estoque-subtab-validades .overflow-x-auto th:nth-child(2),
+            #estoque-subtab-validades .overflow-x-auto td:nth-child(2) { width: 115px; }
+            #estoque-subtab-validades .overflow-x-auto th:nth-child(3),
+            #estoque-subtab-validades .overflow-x-auto td:nth-child(3) { width: 75px; }
+            #estoque-subtab-validades .overflow-x-auto th:nth-child(4),
+            #estoque-subtab-validades .overflow-x-auto td:nth-child(4) { width: 90px; }
+            #estoque-subtab-validades .overflow-x-auto th:nth-child(5),
+            #estoque-subtab-validades .overflow-x-auto td:nth-child(5) { width: 100px; }
+            #estoque-subtab-validades .overflow-x-auto td:nth-child(2),
+            #estoque-subtab-validades .overflow-x-auto td:nth-child(3) {
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+            #expiry-filter-dates {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 0.5rem;
+            }
+            #expiry-filter-dates > div {
+                min-width: 0;
+            }
+            #expiry-filter-dates input {
+                width: 100%;
+                min-width: 0;
+                padding: 0.4rem 0.35rem;
+                font-size: 0.65rem;
+            }
+            #expiry-results-scroll {
+                min-height: 35vh;
+                max-height: 60vh;
+                overflow-y: auto;
+                overscroll-behavior: contain;
+            }
+        }
+        #moderator-settings-grid[data-settings-view="general"] > .admin-layout-card,
+        #moderator-settings-grid[data-settings-view="layout"] > :not(.admin-layout-card) {
+            display: none;
+        }
+        #moderator-settings-grid > .admin-accordion-card[data-collapsed="true"] > :not(.admin-accordion-toggle),
+        #moderator-settings-grid .admin-accordion-original-title {
+            display: none !important;
+        }
         .font-display {
             font-family: 'Montserrat', sans-serif;
         }
@@ -1423,6 +1609,7 @@
                         </button>
                     </div>
                 </form>
+                </div>
             </div>
 
             <div class="bg-white rounded-2xl shadow-sm border border-slate-200/70 overflow-hidden">
@@ -1786,40 +1973,37 @@
         <!-- ABA 6: ESTOQUE                                                        -->
         <!-- ===================================================================== -->
         <section id="tab-estoque" class="tab-content hidden space-y-6">
-            <div class="flex gap-2 p-1.5 bg-slate-100 rounded-2xl border border-slate-200/80 no-print">
-                <button type="button" id="estoque-subtab-btn-produtos" onclick="switchEstoqueSubtab('produtos')" class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition bg-white text-[#073442] shadow-sm">
+            <div class="flex gap-2 p-1.5 bg-sky-50 rounded-2xl border border-sky-200/80 no-print">
+                <button type="button" id="estoque-subtab-btn-produtos" onclick="switchEstoqueSubtab('produtos')" class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition bg-[#073442] text-white shadow-sm">
                     Produtos
                 </button>
-                <button type="button" id="estoque-subtab-btn-tags" onclick="switchEstoqueSubtab('tags')" class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition text-slate-600 hover:text-slate-900 hover:bg-white/70">
+                <button type="button" id="estoque-subtab-btn-tags" onclick="switchEstoqueSubtab('tags')" class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition bg-sky-100 text-[#073442] border border-sky-200 hover:bg-sky-200">
                     Criação de TAG
                 </button>
-                <button type="button" id="estoque-subtab-btn-validades" onclick="switchEstoqueSubtab('validades')" class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition text-slate-600 hover:text-slate-900 hover:bg-white/70">
+                <button type="button" id="estoque-subtab-btn-validades" onclick="switchEstoqueSubtab('validades')" class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition bg-sky-100 text-[#073442] border border-sky-200 hover:bg-sky-200">
                     Controle de Validades
                 </button>
             </div>
 
             <div id="estoque-subtab-produtos" class="space-y-6">
-            <div class="bg-gradient-to-r from-[#073442] to-[#0b4659] text-white p-5 sm:p-6 rounded-2xl shadow-md">
-                <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
-                    <div class="flex items-start gap-3.5">
-                        <div class="p-3 bg-amber-400/20 text-amber-300 rounded-2xl flex-shrink-0">
-                            <i data-lucide="scan-line" class="w-6 h-6"></i>
+            <div class="bg-gradient-to-r from-[#073442] to-[#0b4659] text-white p-4 sm:p-5 rounded-2xl shadow-md">
+                <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-3">
+                    <div class="flex items-start gap-3">
+                        <div class="p-2.5 bg-amber-400/20 text-amber-300 rounded-xl flex-shrink-0">
+                            <i data-lucide="scan-line" class="w-5 h-5"></i>
                         </div>
                         <div>
-                            <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-400 text-slate-900 mb-1">
-                                Inteligência Artificial
-                            </div>
-                            <h2 class="text-base sm:text-lg font-extrabold">Entrada Automática por Nota Fiscal ou Cupom</h2>
+                            <h2 class="text-base sm:text-lg font-extrabold">Entrada por Nota Fiscal</h2>
                             <p class="text-xs text-slate-200 mt-0.5 max-w-2xl">
-                                Carregue uma <strong>foto ou PDF</strong> da nota de compra. O sistema lê os produtos, soma o saldo nos itens já cadastrados e prepara o cadastro dos novos!
+                                Importe uma foto, PDF ou XML para lançar os produtos no estoque.
                             </p>
                         </div>
                     </div>
 
                     <div class="w-full md:w-auto flex-shrink-0 flex flex-col sm:flex-row gap-2">
-                        <label class="cursor-pointer w-full md:w-auto inline-flex items-center justify-center gap-2 px-5 py-3 bg-amber-400 hover:bg-amber-300 text-slate-900 font-extrabold text-xs sm:text-sm rounded-xl shadow-lg transition">
+                        <label class="cursor-pointer w-full md:w-auto inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-amber-400 hover:bg-amber-300 text-slate-900 font-extrabold text-xs sm:text-sm rounded-xl shadow-lg transition">
                             <i data-lucide="upload-cloud" class="w-4 h-4"></i>
-                            <span>Carregar Nota (Foto / PDF / WebP)</span>
+                            <span>Selecionar arquivo</span>
                             <input type="file" id="invoice-file-input" accept="image/*,application/pdf,application/xml,text/xml,.xml,.pdf,.jpg,.jpeg,.png,.webp,.bmp,.gif,.tif,.tiff,.heic,.heif,.avif,.svg" onchange="handleInvoiceUpload(event)" class="hidden">
                         </label>
                     </div>
@@ -1854,21 +2038,25 @@
             </div>
             
             <div class="bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-slate-200/70">
-                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-5 pb-3 border-b border-slate-100">
-                    <div>
-                        <h2 class="text-lg font-bold text-slate-900 flex items-center gap-2">
-                            <span class="p-2 bg-[#073442] text-amber-400 rounded-xl"><i data-lucide="package-plus" class="w-5 h-5"></i></span>
-                            Cadastrar Novo Produto no Estoque
-                        </h2>
-                        <p class="text-xs text-slate-500 mt-1">Cada produto recebe automaticamente um <strong>código fixo sequencial</strong> permanente.</p>
-                    </div>
-                    <div class="inline-flex items-center gap-2 px-3.5 py-1.5 bg-amber-50 border border-amber-200 rounded-xl text-xs font-bold text-amber-900">
-                        <span>Próximo Código Fixo:</span>
-                        <span id="next-product-code-badge" class="px-2.5 py-0.5 bg-amber-500 text-white rounded-lg font-black">1</span>
-                    </div>
-                </div>
+                <button type="button" id="new-product-form-toggle" onclick="toggleNewProductForm()" aria-expanded="false" aria-controls="new-product-form-panel" class="w-full flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#073442] focus-visible:ring-offset-2">
+                    <span class="flex items-center gap-3.5">
+                        <span class="p-2 bg-[#073442] text-amber-400 rounded-xl flex-shrink-0"><i data-lucide="package-plus" class="w-5 h-5"></i></span>
+                        <span>
+                            <span class="block text-base font-bold text-slate-900">Cadastrar Novo Produto</span>
+                            <span class="block text-xs text-slate-500 mt-1">Clique para abrir o formulário de cadastro.</span>
+                        </span>
+                    </span>
+                    <span class="flex w-full sm:w-auto items-center justify-between gap-3">
+                        <span class="inline-flex items-center gap-2 px-3.5 py-1.5 bg-amber-50 border border-amber-200 rounded-xl text-xs font-bold text-amber-900">
+                            <span>Próximo Código:</span>
+                            <span id="next-product-code-badge" class="px-2.5 py-0.5 bg-amber-500 text-white rounded-lg font-black">1</span>
+                        </span>
+                        <i id="new-product-form-chevron" data-lucide="chevron-down" class="w-5 h-5 text-slate-500 transition-transform"></i>
+                    </span>
+                </button>
 
-                <form onsubmit="addProduct(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-4">
+                <div id="new-product-form-panel" class="hidden mt-5 pt-5 border-t border-slate-100">
+                <form id="new-product-form" onsubmit="addProduct(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-4">
                     <div class="lg:col-span-3">
                         <label class="block text-xs font-bold text-slate-700 mb-1">Foto do Produto</label>
                         <div class="flex items-center gap-3">
@@ -1976,6 +2164,7 @@
                         </button>
                     </div>
                 </form>
+                </div>
             </div>
 
             <div class="bg-white rounded-2xl shadow-sm border border-slate-200/70 overflow-hidden">
@@ -2098,7 +2287,7 @@
                         </h3>
                         <span id="expiry-results-count" class="px-3 py-1 rounded-full bg-slate-100 text-slate-600 text-[11px] font-extrabold">0 produto(s)</span>
                     </div>
-                    <div class="overflow-x-auto">
+                    <div id="expiry-results-scroll" class="overflow-x-auto">
                         <table class="w-full text-left border-collapse">
                             <thead>
                                 <tr class="bg-slate-50/90 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
@@ -2374,10 +2563,21 @@
                     </button>
                 </div>
 
-                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="flex flex-wrap gap-2 p-1.5 bg-slate-100 rounded-2xl border border-slate-200/80">
+                    <button type="button" id="admin-settings-tab-general" data-settings-view="general" onclick="switchAdminSettingsTab('general')" aria-pressed="true" class="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition bg-[#073442] text-white shadow-sm">
+                        <i data-lucide="settings-2" class="w-4 h-4"></i>
+                        Geral
+                    </button>
+                    <button type="button" id="admin-settings-tab-layout" data-settings-view="layout" onclick="switchAdminSettingsTab('layout')" aria-pressed="false" class="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition bg-white text-slate-700 border border-slate-200 hover:bg-slate-50">
+                        <i data-lucide="palette" class="w-4 h-4"></i>
+                        Layout
+                    </button>
+                </div>
+
+                <div id="moderator-settings-grid" data-settings-view="general" class="grid grid-cols-1 lg:grid-cols-2 gap-6">
                     
                     <!-- IDENTIDADE VISUAL — LOGO & BANNER COM IA -->
-                    <div class="lg:col-span-2 bg-white p-6 rounded-2xl shadow-sm border border-slate-200/80 space-y-6">
+                    <div class="admin-layout-card lg:col-span-2 bg-white p-6 rounded-2xl shadow-sm border border-slate-200/80 space-y-6">
                         <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
                             <div class="flex items-start gap-3">
                                 <div class="p-2.5 bg-amber-100 text-amber-800 rounded-xl">
@@ -2774,7 +2974,7 @@
                     </div>
 
                     <!-- CARD 5: PERSONALIZAÇÃO DE CORES DO BANNER (GERÊNCIA & MASTER) -->
-                    <div class="lg:col-span-2 bg-white p-6 rounded-2xl shadow-sm border border-slate-200/80 space-y-5">
+                    <div class="admin-layout-card lg:col-span-2 bg-white p-6 rounded-2xl shadow-sm border border-slate-200/80 space-y-5">
                         <div class="flex items-start gap-3 pb-4 border-b border-slate-100">
                             <div class="p-2.5 bg-amber-50 text-amber-600 rounded-xl">
                                 <i data-lucide="palette" class="w-6 h-6"></i>
@@ -7630,6 +7830,17 @@
             }
         }
 
+        function toggleNewProductForm() {
+            const panel = document.getElementById('new-product-form-panel');
+            const button = document.getElementById('new-product-form-toggle');
+            const chevron = document.getElementById('new-product-form-chevron');
+            if (!panel || !button || !chevron) return;
+
+            const isOpen = panel.classList.toggle('hidden') === false;
+            button.setAttribute('aria-expanded', String(isOpen));
+            chevron.classList.toggle('rotate-180', isOpen);
+        }
+
         function addProduct(e) {
             e.preventDefault();
             const name = document.getElementById('prod-name').value.trim();
@@ -7964,14 +8175,14 @@
             const validadesBtn = document.getElementById('estoque-subtab-btn-validades');
             if (produtosBtn && tagsBtn && validadesBtn) {
                 produtosBtn.className = estoqueSubtab === 'produtos'
-                    ? 'flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition bg-white text-[#073442] shadow-sm'
-                    : 'flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition text-slate-600 hover:text-slate-900 hover:bg-white/70';
+                    ? 'flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition bg-[#073442] text-white shadow-sm'
+                    : 'flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition bg-sky-100 text-[#073442] border border-sky-200 hover:bg-sky-200';
                 tagsBtn.className = estoqueSubtab === 'tags'
-                    ? 'flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition bg-white text-[#073442] shadow-sm'
-                    : 'flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition text-slate-600 hover:text-slate-900 hover:bg-white/70';
+                    ? 'flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition bg-[#073442] text-white shadow-sm'
+                    : 'flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition bg-sky-100 text-[#073442] border border-sky-200 hover:bg-sky-200';
                 validadesBtn.className = estoqueSubtab === 'validades'
-                    ? 'flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition bg-white text-[#073442] shadow-sm'
-                    : 'flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition text-slate-600 hover:text-slate-900 hover:bg-white/70';
+                    ? 'flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition bg-[#073442] text-white shadow-sm'
+                    : 'flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition bg-sky-100 text-[#073442] border border-sky-200 hover:bg-sky-200';
             }
 
             if (estoqueSubtab === 'tags') renderTagProductList();
@@ -8565,8 +8776,8 @@
                 const qtyDisplay = unit === 'KG' ? Number(p.qty).toFixed(3).replace('.', ',') : p.qty;
 
                 const photoThumb = p.image
-                    ? `<img src="${p.image}" alt="" class="w-8 h-8 rounded-lg object-contain bg-slate-50 border border-slate-200 flex-shrink-0">`
-                    : `<div class="w-8 h-8 rounded-lg bg-slate-100 text-slate-400 flex items-center justify-center flex-shrink-0"><i data-lucide="package" class="w-4 h-4"></i></div>`;
+                    ? `<img src="${p.image}" alt="" class="stock-product-thumb w-8 h-8 rounded-lg object-contain bg-slate-50 border border-slate-200 flex-shrink-0">`
+                    : `<div class="stock-product-thumb w-8 h-8 rounded-lg bg-slate-100 text-slate-400 flex items-center justify-center flex-shrink-0"><i data-lucide="package" class="w-4 h-4"></i></div>`;
 
                 const profitCellHtml = inlineEditingProfitCode === p.code
                     ? `<div class="inline-flex items-center justify-end gap-1">
@@ -8606,7 +8817,7 @@
                         <td class="py-3 px-4">
                             <div class="flex items-center gap-2.5">
                                 ${photoThumb}
-                                <span class="font-bold text-slate-900">${p.name}</span>
+                                <span class="stock-product-name font-bold text-slate-900">${p.name}</span>
                             </div>
                         </td>
                         <td class="py-3 px-4 text-xs text-slate-500 font-medium">${p.category}</td>
@@ -9503,6 +9714,72 @@ Retorne EXCLUSIVAMENTE um JSON válido com a estrutura:
         // =========================================================================
         // ABA 7: CONFIGURAÇÃO (GERÊNCIA 1710 VS MASTER 544111)
         // =========================================================================
+        function initializeAdminSettingsAccordions() {
+            const grid = document.getElementById('moderator-settings-grid');
+            if (!grid) return;
+
+            Array.from(grid.children).forEach(card => {
+                if (card.dataset.accordionReady === 'true') return;
+
+                const heading = card.querySelector('h3');
+                const title = heading?.textContent.trim();
+                if (!heading || !title) return;
+
+                card.classList.add('admin-accordion-card');
+                const originalChildren = Array.from(card.children);
+                const originalHiddenStates = originalChildren.map(child => child.hidden);
+                const toggle = document.createElement('button');
+                const label = document.createElement('span');
+                const indicator = document.createElement('span');
+
+                toggle.type = 'button';
+                toggle.className = 'admin-accordion-toggle w-full flex items-center justify-between gap-3 px-4 py-3 text-left bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-xl transition';
+                toggle.setAttribute('aria-expanded', 'false');
+                label.className = 'font-bold text-slate-900 text-sm sm:text-base';
+                label.textContent = title;
+                indicator.className = 'w-7 h-7 shrink-0 flex items-center justify-center bg-white border border-slate-200 rounded-full text-lg font-bold text-slate-600';
+                indicator.setAttribute('aria-hidden', 'true');
+                indicator.textContent = '+';
+                toggle.append(label, indicator);
+
+                heading.classList.add('admin-accordion-original-title');
+                heading.hidden = true;
+                originalChildren.forEach(child => {
+                    child.hidden = true;
+                });
+                card.dataset.collapsed = 'true';
+                card.dataset.accordionReady = 'true';
+                card.prepend(toggle);
+
+                toggle.addEventListener('click', () => {
+                    const expanded = card.dataset.collapsed === 'true';
+                    card.dataset.collapsed = String(!expanded);
+                    toggle.setAttribute('aria-expanded', String(expanded));
+                    indicator.textContent = expanded ? '−' : '+';
+                    originalChildren.forEach((child, index) => {
+                        child.hidden = expanded ? originalHiddenStates[index] : true;
+                    });
+                });
+            });
+        }
+
+        function switchAdminSettingsTab(tab) {
+            const grid = document.getElementById('moderator-settings-grid');
+            const generalBtn = document.getElementById('admin-settings-tab-general');
+            const layoutBtn = document.getElementById('admin-settings-tab-layout');
+            if (!grid || !generalBtn || !layoutBtn) return;
+
+            const activeTab = tab === 'layout' ? 'layout' : 'general';
+            const activeClass = 'flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition bg-[#073442] text-white shadow-sm';
+            const inactiveClass = 'flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition bg-white text-slate-700 border border-slate-200 hover:bg-slate-50';
+
+            grid.dataset.settingsView = activeTab;
+            generalBtn.setAttribute('aria-pressed', String(activeTab === 'general'));
+            layoutBtn.setAttribute('aria-pressed', String(activeTab === 'layout'));
+            generalBtn.className = activeTab === 'general' ? activeClass : inactiveClass;
+            layoutBtn.className = activeTab === 'layout' ? activeClass : inactiveClass;
+        }
+
         function handleModeratorLogin(e) {
             e.preventDefault();
             const input = document.getElementById('mod-password-input');
@@ -9522,6 +9799,8 @@ Retorne EXCLUSIVAMENTE um JSON válido com a estrutura:
             input.value = '';
             document.getElementById('moderator-login-card').classList.add('hidden');
             document.getElementById('moderator-panel').classList.remove('hidden');
+            initializeAdminSettingsAccordions();
+            switchAdminSettingsTab('general');
 
             const dot = document.getElementById('mod-status-dot');
             const badge = document.getElementById('admin-role-badge');
