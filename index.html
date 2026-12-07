@@ -25,6 +25,8 @@
     <script src="https://unpkg.com/lucide@latest"></script>
     <!-- html2canvas para exportar o comprovante como imagem PNG -->
     <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
+    <!-- Códigos de barras para etiquetas de impressão -->
+    <script src="https://cdn.jsdelivr.net/npm/jsbarcode@3.11.6/dist/JsBarcode.all.min.js"></script>
     <!-- PDF.js para dividir PDFs extensos em páginas legíveis pelo Gemini -->
     <!-- Firebase SDK v10.13.2 (App, Auth & Firestore) -->
     <script src="https://www.gstatic.com/firebasejs/10.13.2/firebase-app-compat.js"></script>
@@ -40,7 +42,7 @@
         body.pdv-mode {
             height: 100dvh;
             min-height: 0;
-            overflow: hidden;
+            overflow: visible;
         }
         body.pdv-mode #header-banner-card,
         body.pdv-mode footer {
@@ -327,6 +329,10 @@
 
         /* Estilos exclusivos para impressão do Comprovante / Cupom */
         @media print {
+            @page expiryLandscape {
+                size: A4 landscape;
+                margin: 8mm;
+            }
             body * {
                 visibility: hidden;
             }
@@ -353,6 +359,154 @@
             .no-print {
                 display: none !important;
             }
+            body.tag-printing * {
+                visibility: hidden;
+            }
+            body.tag-printing #tag-print-area,
+            body.tag-printing #tag-print-area * {
+                visibility: visible;
+            }
+            body.tag-printing #tag-print-area {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 210mm;
+                min-height: 297mm;
+                margin: 0;
+                background: #fff !important;
+                padding: 5mm;
+                display: grid !important;
+            }
+            body.tag-printing #receipt-modal {
+                display: none !important;
+            }
+            body.expiry-printing * {
+                visibility: hidden;
+            }
+            body.expiry-printing #expiry-print-area,
+            body.expiry-printing #expiry-print-area * {
+                visibility: visible;
+            }
+            body.expiry-printing #expiry-print-area {
+                display: block !important;
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                background: #fff !important;
+                color: #000 !important;
+                padding: 8mm;
+                visibility: visible !important;
+                page: expiryLandscape;
+            }
+            body.expiry-printing #receipt-modal,
+            body.expiry-printing #receipt-modal * {
+                display: none !important;
+                visibility: hidden !important;
+            }
+            body.tag-printing .tag-label {
+                break-inside: avoid;
+                page-break-inside: avoid;
+            }
+            @page {
+                size: A4;
+                margin: 5mm;
+            }
+        }
+
+        .tag-label {
+            background: #fff;
+            color: #000;
+            box-sizing: border-box;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            text-align: center;
+            overflow: visible;
+            padding: 0.8mm 1.5mm 2.2mm;
+            break-inside: avoid;
+            page-break-inside: avoid;
+        }
+        .tag-label-name {
+            width: 100%;
+            font-weight: 800;
+            line-height: 1.05;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .tag-label-price {
+            width: 100%;
+            font-weight: 900;
+            line-height: 1.1;
+            white-space: nowrap;
+        }
+        .tag-label-barcode {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: flex-start;
+            width: 92%;
+            flex: 0 0 auto;
+            overflow: visible;
+        }
+        .tag-label-barcode svg,
+        .tag-label-barcode canvas {
+            display: block;
+            max-width: 100%;
+            max-height: 5mm;
+            height: auto;
+        }
+        .tag-label-barcode-number {
+            font-family: monospace;
+            font-size: 6pt;
+            line-height: 1;
+            height: 2.5mm;
+            margin-top: 0.8mm;
+            padding-bottom: 0.5mm;
+        }
+        #tag-print-area {
+            display: grid;
+            gap: 2mm;
+            justify-content: center;
+            align-content: start;
+        }
+        #tag-print-area.format-80x30 {
+            grid-template-columns: repeat(2, 80mm);
+        }
+        #tag-print-area.format-60x40 {
+            grid-template-columns: repeat(3, 60mm);
+        }
+        #tag-print-area.format-50x30 {
+            grid-template-columns: repeat(3, 50mm);
+        }
+        #tag-print-area.format-40x25 {
+            grid-template-columns: repeat(4, 40mm);
+        }
+        #tag-print-area.format-a4-3x10 {
+            grid-template-columns: repeat(3, 63mm);
+            grid-auto-rows: 25.4mm;
+            gap: 2mm;
+        }
+        #tag-print-area.format-a4-2x7 {
+            grid-template-columns: repeat(2, 94mm);
+            grid-auto-rows: 38mm;
+            gap: 3mm;
+        }
+        #expiry-print-area table {
+            width: 100%;
+            border-collapse: collapse;
+            font-size: 10pt;
+        }
+        #expiry-print-area th,
+        #expiry-print-area td {
+            border: 1px solid #475569;
+            padding: 6px 8px;
+            text-align: left;
+        }
+        #expiry-print-area th {
+            background: #e2e8f0;
         }
     </style>
 </head>
@@ -555,6 +709,64 @@
         </div>
     </div>
 
+    <!-- MODAL DE CRIAÇÃO E PRÉ-VISUALIZAÇÃO DE ETIQUETAS -->
+    <div id="tag-print-modal" class="fixed inset-0 bg-slate-900/65 backdrop-blur-sm z-50 hidden items-center justify-center p-3 sm:p-4 overflow-y-auto no-print">
+        <div class="bg-white rounded-3xl max-w-5xl w-full shadow-2xl border border-slate-200 my-auto max-h-[94vh] flex flex-col">
+            <div class="flex items-center justify-between p-4 sm:p-5 border-b border-slate-100">
+                <div class="flex items-center gap-3">
+                    <div class="p-2.5 bg-[#073442] text-amber-400 rounded-xl">
+                        <i data-lucide="tag" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-base sm:text-lg font-extrabold text-slate-900">Pré-visualização de Impressão</h3>
+                        <p id="tag-preview-count" class="text-[11px] text-slate-500">0 etiqueta(s)</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeTagPrintModal()" class="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 rounded-xl transition" aria-label="Fechar">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <div class="p-4 sm:p-5 overflow-y-auto space-y-4">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label for="tag-format" class="block text-xs font-bold text-slate-700 mb-1">Formato da etiqueta</label>
+                        <select id="tag-format" onchange="renderTagPreview()" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#073442]">
+                            <option value="80x30">Gôndola / Açougue (80mm x 30mm)</option>
+                            <option value="60x40">Prateleira / Bandeja (60mm x 40mm)</option>
+                            <option value="50x30">Produto / Embalagem (50mm x 30mm)</option>
+                            <option value="40x25">Compacta (40mm x 25mm)</option>
+                            <option value="a4-3x10">Folha A4 — Grade Multi-etiquetas (3 colunas x 10 linhas)</option>
+                            <option value="a4-2x7">Folha A4 — Grade Média (2 colunas x 7 linhas)</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label for="tag-copies" class="block text-xs font-bold text-slate-700 mb-1">Quantidade de cópias por produto</label>
+                        <input id="tag-copies" type="number" min="1" max="999" value="1" oninput="renderTagPreview()" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-black focus:outline-none focus:ring-2 focus:ring-[#073442]">
+                    </div>
+                </div>
+
+                <div class="bg-slate-100 border border-slate-200 rounded-2xl p-3 sm:p-5 min-h-72 overflow-auto">
+                    <div id="tag-preview-area" class="bg-white mx-auto shadow-md" style="min-height: 220px;"></div>
+                </div>
+            </div>
+
+            <div class="p-4 sm:p-5 border-t border-slate-100 flex flex-col-reverse sm:flex-row sm:items-center sm:justify-end gap-2">
+                <button type="button" onclick="closeTagPrintModal()" class="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 transition">Fechar</button>
+                <button type="button" onclick="confirmTagPrint()" class="px-5 py-2.5 rounded-xl text-xs font-extrabold text-white bg-[#073442] hover:bg-[#0b4659] shadow-md transition flex items-center justify-center gap-2">
+                    <i data-lucide="printer" class="w-4 h-4 text-amber-400"></i>
+                    Confirmar Impressão
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ÁREA EXCLUSIVA E OCULTA USADA PELO @media print DAS ETIQUETAS -->
+    <div id="tag-print-area" class="hidden" aria-hidden="true"></div>
+
+    <!-- ÁREA EXCLUSIVA PARA IMPRESSÃO DO RELATÓRIO DE VALIDADES -->
+    <div id="expiry-print-area" class="hidden" aria-hidden="true"></div>
+
     <!-- MODAL DE EDIÇÃO COMPLETA DE PRODUTO -->
     <div id="edit-product-modal" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-50 hidden items-center justify-center p-4 overflow-y-auto no-print">
         <div class="bg-white rounded-3xl max-w-2xl w-full p-6 sm:p-7 shadow-2xl border border-slate-100 my-auto">
@@ -635,9 +847,24 @@
                     </div>
                 </div>
 
+                <div class="sm:col-span-12 rounded-xl border border-slate-200 bg-slate-50/70 p-3 space-y-3">
+                    <div class="flex items-center justify-between gap-2">
+                        <div>
+                            <h4 class="text-xs font-extrabold text-slate-800">Lotes e validades</h4>
+                            <p class="text-[10px] text-slate-500">Informe a quantidade de cada lote em estoque.</p>
+                        </div>
+                        <button type="button" onclick="addEditProductLot()" class="px-3 py-2 rounded-lg text-[11px] font-extrabold text-white bg-[#073442] hover:bg-[#0b4659] transition inline-flex items-center gap-1.5">
+                            <i data-lucide="plus" class="w-3.5 h-3.5"></i>
+                            Adicionar lote
+                        </button>
+                    </div>
+                    <div id="edit-prod-lots-container" class="space-y-2"></div>
+                    <p id="edit-prod-lot-stock-info" class="text-[10px] font-semibold text-slate-500"></p>
+                </div>
+
                 <div class="sm:col-span-4">
                     <label id="edit-prod-qty-label" class="block text-xs font-bold text-slate-700 mb-1">Estoque Atual (UN) *</label>
-                    <input type="number" id="edit-prod-qty" min="0" required class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#073442]">
+                    <input type="number" id="edit-prod-qty" min="0" required oninput="updateEditProductLotLimits()" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-bold focus:outline-none focus:ring-2 focus:ring-[#073442]">
                 </div>
 
                 <div class="sm:col-span-4">
@@ -1067,6 +1294,8 @@
                     </div>
                 </div>
             </div>
+            </div>
+
         </section>
 
         <!-- ===================================================================== -->
@@ -1557,6 +1786,19 @@
         <!-- ABA 6: ESTOQUE                                                        -->
         <!-- ===================================================================== -->
         <section id="tab-estoque" class="tab-content hidden space-y-6">
+            <div class="flex gap-2 p-1.5 bg-slate-100 rounded-2xl border border-slate-200/80 no-print">
+                <button type="button" id="estoque-subtab-btn-produtos" onclick="switchEstoqueSubtab('produtos')" class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition bg-white text-[#073442] shadow-sm">
+                    Produtos
+                </button>
+                <button type="button" id="estoque-subtab-btn-tags" onclick="switchEstoqueSubtab('tags')" class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition text-slate-600 hover:text-slate-900 hover:bg-white/70">
+                    Criação de TAG
+                </button>
+                <button type="button" id="estoque-subtab-btn-validades" onclick="switchEstoqueSubtab('validades')" class="flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition text-slate-600 hover:text-slate-900 hover:bg-white/70">
+                    Controle de Validades
+                </button>
+            </div>
+
+            <div id="estoque-subtab-produtos" class="space-y-6">
             <div class="bg-gradient-to-r from-[#073442] to-[#0b4659] text-white p-5 sm:p-6 rounded-2xl shadow-md">
                 <div class="flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
                     <div class="flex items-start gap-3.5">
@@ -1678,6 +1920,16 @@
                     </div>
 
                     <div class="lg:col-span-2">
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Lote</label>
+                        <input type="text" id="prod-lot" placeholder="Opcional" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#073442]">
+                    </div>
+
+                    <div class="lg:col-span-2">
+                        <label class="block text-xs font-bold text-slate-700 mb-1">Validade</label>
+                        <input type="date" id="prod-expiry" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#073442]">
+                    </div>
+
+                    <div class="lg:col-span-2">
                         <label id="prod-qty-label" class="block text-xs font-bold text-slate-700 mb-1">Qtd. UN Inicial *</label>
                         <input type="number" id="prod-qty" min="0" required placeholder="Ex: 100" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#073442]">
                     </div>
@@ -1756,6 +2008,110 @@
                         </thead>
                         <tbody id="estoque-table-body" class="divide-y divide-slate-100 text-sm"></tbody>
                     </table>
+                </div>
+            </div>
+            </div>
+
+            <div id="estoque-subtab-tags" class="hidden space-y-4">
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200/70 p-4 sm:p-5">
+                    <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+                        <div class="relative w-full xl:w-80">
+                            <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+                            <input type="text" id="tag-product-search" oninput="renderTagProductList()" placeholder="Buscar código, nome ou código de barras..." class="w-full pl-9 pr-3 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-xs focus:outline-none focus:ring-2 focus:ring-[#073442]">
+                        </div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <button type="button" id="tag-select-all-btn" onclick="toggleSelectAllVisibleTags()" class="px-3.5 py-2.5 rounded-xl text-xs font-bold text-[#073442] bg-sky-50 border border-sky-200 hover:bg-sky-100 transition">
+                                Selecionar Todos
+                            </button>
+                            <span id="tag-selected-count" class="px-3 py-2.5 rounded-xl text-xs font-extrabold text-slate-600 bg-slate-100">0 selecionados</span>
+                            <button type="button" onclick="openTagPrintModal()" class="px-4 py-2.5 rounded-xl text-xs font-extrabold text-white bg-[#073442] hover:bg-[#0b4659] shadow-md transition flex items-center gap-2">
+                                <i data-lucide="printer" class="w-4 h-4 text-amber-400"></i>
+                                <span>Imprimir Etiqueta</span>
+                                <span id="tag-print-count" class="px-1.5 py-0.5 rounded-md bg-white/15">0</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200/70 overflow-hidden">
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50/90 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                                    <th class="py-3.5 px-4 w-14 text-center"><span class="sr-only">Selecionar</span></th>
+                                    <th class="py-3.5 px-4">Código</th>
+                                    <th class="py-3.5 px-4">Nome</th>
+                                    <th class="py-3.5 px-4">Código de barras</th>
+                                    <th class="py-3.5 px-4 text-right">Valor de venda</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tag-products-table-body" class="divide-y divide-slate-100 text-sm"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
+            <div id="estoque-subtab-validades" class="hidden space-y-4">
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200/70 p-4 sm:p-5">
+                    <div class="flex flex-col xl:flex-row xl:items-end justify-between gap-4">
+                        <label class="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                            <input type="checkbox" id="expiry-filter-active" checked onchange="toggleExpiryFilter()" class="w-4 h-4 rounded text-[#073442] focus:ring-[#073442]">
+                            <div>
+                                <span class="text-xs font-extrabold text-slate-800 block leading-tight">Filtrar produtos por validade</span>
+                                <span class="text-[10px] text-slate-500 font-medium">Marque e informe o intervalo para pesquisar</span>
+                            </div>
+                        </label>
+
+                        <div id="expiry-filter-dates" class="flex flex-col sm:flex-row sm:items-end gap-3 transition-opacity">
+                            <div>
+                                <label for="expiry-date-start" class="block text-[11px] font-bold text-slate-600 mb-1">Validade inicial</label>
+                                <input type="date" id="expiry-date-start" onchange="autoActivateExpiryFilter()" class="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#073442]">
+                            </div>
+                            <div>
+                                <label for="expiry-date-end" class="block text-[11px] font-bold text-slate-600 mb-1">Validade final</label>
+                                <input type="date" id="expiry-date-end" onchange="autoActivateExpiryFilter()" class="px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-[#073442]">
+                            </div>
+                        </div>
+
+                        <div class="flex flex-wrap items-center gap-2 xl:justify-end">
+                            <button type="button" onclick="searchExpiryProducts()" class="px-4 py-2.5 rounded-xl text-xs font-extrabold text-white bg-[#073442] hover:bg-[#0b4659] shadow-md transition flex items-center gap-2">
+                                <i data-lucide="search" class="w-4 h-4 text-amber-400"></i>
+                                Pesquisar
+                            </button>
+                            <button type="button" onclick="exportExpiryToExcel()" class="px-4 py-2.5 rounded-xl text-xs font-extrabold text-emerald-800 bg-emerald-50 border border-emerald-200 hover:bg-emerald-100 transition flex items-center gap-2">
+                                <i data-lucide="download" class="w-4 h-4"></i>
+                                Exportar Excel
+                            </button>
+                            <button type="button" onclick="printExpiryReport()" class="px-4 py-2.5 rounded-xl text-xs font-extrabold text-slate-700 bg-slate-100 border border-slate-200 hover:bg-slate-200 transition flex items-center gap-2">
+                                <i data-lucide="printer" class="w-4 h-4"></i>
+                                Imprimir PDF
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl shadow-sm border border-slate-200/70 overflow-hidden">
+                    <div class="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-3">
+                        <h3 class="font-bold text-slate-900 text-sm flex items-center gap-2">
+                            <i data-lucide="calendar-clock" class="w-5 h-5 text-amber-600"></i>
+                            Produtos no intervalo de validade
+                        </h3>
+                        <span id="expiry-results-count" class="px-3 py-1 rounded-full bg-slate-100 text-slate-600 text-[11px] font-extrabold">0 produto(s)</span>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="bg-slate-50/90 border-b border-slate-200 text-[11px] font-extrabold uppercase tracking-wider text-slate-500">
+                                    <th class="py-3.5 px-4">Código</th>
+                                    <th class="py-3.5 px-4">Nome do produto</th>
+                                    <th class="py-3.5 px-4">Lote</th>
+                                    <th class="py-3.5 px-4 text-center">Validade</th>
+                                    <th class="py-3.5 px-4 text-right">Quantidade em sistema</th>
+                                </tr>
+                            </thead>
+                            <tbody id="expiry-products-table-body" class="divide-y divide-slate-100 text-sm"></tbody>
+                        </table>
+                    </div>
                 </div>
             </div>
         </section>
@@ -2547,6 +2903,10 @@
         let editProductPhotoData = null;
         let inlineEditingPriceCode = null;
         let inlineEditingProfitCode = null;
+        let estoqueSubtab = 'produtos';
+        const selectedTagProductCodes = new Set();
+        let expirySearchResults = [];
+        let editingProductLots = [];
         let currentPdvDiscountPercent = 0;
         let pdvLogoOriginalParent = null;
         let pdvLogoOriginalNextSibling = null;
@@ -4406,6 +4766,7 @@
             renderClientes();
             updateNavStats();
             updateTabNavigationVisibility();
+            initializeExpiryControl();
             renderVisibilityControls();
             refreshActiveReportSubtab();
             lucide.createIcons();
@@ -4929,6 +5290,7 @@
             const saleInput = document.getElementById('edit-prod-sale-price');
             if (saleLabel) saleLabel.textContent = `Preço de Venda (R$ / ${unit}) *`;
             if (saleInput) saleInput.step = '0.01';
+            if (document.getElementById('edit-prod-lots-container')) renderEditProductLots();
         }
 
         function generateProductInternalBarcode() {
@@ -5127,7 +5489,7 @@
             if (tabId === 'historico') renderHistorico();
             if (tabId === 'clientes') renderClientes();
             if (tabId === 'relatorios') refreshActiveReportSubtab();
-            if (tabId === 'estoque') { updateCostLabels(); updateNextCodeBadge(); renderEstoque(); }
+            if (tabId === 'estoque') { updateCostLabels(); updateNextCodeBadge(); renderEstoque(); renderTagProductList(); renderExpiryProducts(); }
             if (tabId === 'configuracao') {
                 updateCostLabels();
                 updateGeminiApiStatusUI();
@@ -5697,6 +6059,7 @@
                 const prod = products.find(p => p.code === item.code);
                 if (prod) {
                     const unit = getProductUnit(prod);
+                    item.lotAllocations = consumeProductLots(prod, item.totalUnits);
                     prod.qty = unit === 'KG'
                         ? roundKg(Math.max(0, prod.qty - item.totalUnits))
                         : Math.max(0, prod.qty - item.totalUnits);
@@ -6351,6 +6714,7 @@
                         const prod = products.find(p => Number(p.code) === Number(item.code));
                         if (prod) {
                             const unitsToReturn = Number(item.totalUnits) || (Number(item.qty) * (item.isGrade ? (Number(item.masterQty) || prod.masterQty || 1) : 1)) || 0;
+                            restoreProductLots(prod, item.lotAllocations);
                             prod.qty = getProductUnit(prod) === 'KG'
                                 ? roundKg(prod.qty + unitsToReturn)
                                 : prod.qty + unitsToReturn;
@@ -7077,12 +7441,181 @@
             }
         }
 
+        function normalizeLotRecords(lots, unit = 'UN') {
+            const isKg = getProductUnit({ unit }) === 'KG';
+            return (Array.isArray(lots) ? lots : []).map(lot => {
+                const quantity = Math.max(0, Number(lot?.qty) || 0);
+                return {
+                    lot: String(lot?.lot || '').trim(),
+                    expiry: normalizeInvoiceDate(String(lot?.expiry || '').trim()),
+                    qty: isKg ? roundKg(quantity) : Math.round(quantity)
+                };
+            }).filter(lot => lot.lot || lot.expiry || lot.qty > 0);
+        }
+
+        function getProductLots(product) {
+            if (Array.isArray(product?.lots) && product.lots.length) {
+                return normalizeLotRecords(product.lots, getProductUnit(product));
+            }
+            const lot = String(product?.lot || '').trim();
+            const expiry = normalizeInvoiceDate(String(product?.expiry || '').trim());
+            return lot || expiry
+                ? [{ lot, expiry, qty: Math.max(0, Number(product?.qty) || 0) }]
+                : [];
+        }
+
+        function setProductLots(product, lots) {
+            product.lots = normalizeLotRecords(lots, getProductUnit(product));
+            const primaryLot = product.lots.find(lot => lot.lot || lot.expiry);
+            product.lot = primaryLot?.lot || '';
+            product.expiry = primaryLot?.expiry || '';
+        }
+
+        function addLotQuantity(product, incomingLots, fallbackQty) {
+            const lots = getProductLots(product);
+            const additions = normalizeLotRecords(incomingLots, getProductUnit(product));
+            additions.forEach(incoming => {
+                if (!incoming.lot && !incoming.expiry) return;
+                const match = lots.find(current =>
+                    current.lot === incoming.lot && current.expiry === incoming.expiry
+                );
+                if (match) match.qty += incoming.qty;
+                else lots.push({ ...incoming });
+            });
+            setProductLots(product, lots);
+            return additions.reduce((sum, lot) => sum + lot.qty, 0) || fallbackQty;
+        }
+
+        function consumeProductLots(product, quantity) {
+            let remaining = Math.max(0, Number(quantity) || 0);
+            const lots = getProductLots(product);
+            const allocations = [];
+            lots.sort((a, b) => {
+                if (!a.expiry) return b.expiry ? 1 : 0;
+                if (!b.expiry) return -1;
+                return a.expiry.localeCompare(b.expiry);
+            });
+            for (const lot of lots) {
+                if (remaining <= 0) break;
+                const taken = Math.min(lot.qty, remaining);
+                if (taken <= 0) continue;
+                lot.qty -= taken;
+                remaining -= taken;
+                allocations.push({ lot: lot.lot, expiry: lot.expiry, qty: taken });
+            }
+            setProductLots(product, lots);
+            return allocations;
+        }
+
+        function restoreProductLots(product, allocations) {
+            const lots = getProductLots(product);
+            (Array.isArray(allocations) ? allocations : []).forEach(allocation => {
+                const match = lots.find(lot =>
+                    lot.lot === String(allocation.lot || '') &&
+                    lot.expiry === String(allocation.expiry || '')
+                );
+                if (match) match.qty += Number(allocation.qty) || 0;
+                else lots.push({
+                    lot: String(allocation.lot || ''),
+                    expiry: String(allocation.expiry || ''),
+                    qty: Math.max(0, Number(allocation.qty) || 0)
+                });
+            });
+            setProductLots(product, lots);
+        }
+
+        function renderEditProductLots() {
+            const container = document.getElementById('edit-prod-lots-container');
+            if (!container) return;
+            const escapeAttribute = value => String(value || '').replace(/[&<>"']/g, c => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[c]));
+            const isKg = getProductUnit({ unit: document.getElementById('edit-prod-unit')?.value }) === 'KG';
+            const stockQty = getEditProductStockQty();
+            container.innerHTML = editingProductLots.length
+                ? editingProductLots.map((lot, index) => `
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end p-2.5 bg-white border border-slate-200 rounded-lg">
+                        <div class="sm:col-span-4">
+                            <label class="block text-[10px] font-bold text-slate-500 mb-1">Lote</label>
+                            <input type="text" value="${escapeAttribute(lot.lot)}" oninput="editingProductLots[${index}].lot = this.value" placeholder="Número do lote" class="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold">
+                        </div>
+                        <div class="sm:col-span-4">
+                            <label class="block text-[10px] font-bold text-slate-500 mb-1">Validade</label>
+                            <input type="date" value="${escapeAttribute(lot.expiry)}" onchange="editingProductLots[${index}].expiry = this.value" class="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold">
+                        </div>
+                        <div class="sm:col-span-3">
+                            <label class="block text-[10px] font-bold text-slate-500 mb-1">Quantidade neste lote</label>
+                            <input type="number" min="0" max="${Math.max(0, stockQty - editingProductLots.reduce((sum, other, otherIndex) => sum + (otherIndex === index ? 0 : Number(other.qty) || 0), 0))}" step="${isKg ? '0.001' : '1'}" value="${Number(lot.qty) || 0}" oninput="updateEditProductLotQty(${index}, this.value)" class="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold">
+                        </div>
+                        <button type="button" onclick="removeEditProductLot(${index})" class="sm:col-span-1 p-2 text-red-600 hover:bg-red-50 rounded-lg" aria-label="Remover lote">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>`).join('')
+                : '<p class="text-[11px] text-slate-400 text-center py-2">Nenhum lote cadastrado. Use “Adicionar lote” para incluir.</p>';
+            updateEditProductLotLimits();
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function addEditProductLot() {
+            editingProductLots.push({ lot: '', expiry: '', qty: 0 });
+            renderEditProductLots();
+        }
+
+        function removeEditProductLot(index) {
+            editingProductLots.splice(index, 1);
+            renderEditProductLots();
+        }
+
+        function updateEditProductLotQty(index, rawValue) {
+            const lot = editingProductLots[index];
+            if (!lot) return;
+            const isKg = getProductUnit({ unit: document.getElementById('edit-prod-unit')?.value }) === 'KG';
+            const requestedQty = isKg
+                ? roundKg(parseFloat(String(rawValue).replace(',', '.')) || 0)
+                : Math.max(0, parseInt(rawValue, 10) || 0);
+            const otherLotsQty = editingProductLots.reduce((sum, other, otherIndex) =>
+                sum + (otherIndex === index ? 0 : Number(other.qty) || 0), 0);
+            const availableQty = Math.max(0, getEditProductStockQty() - otherLotsQty);
+            lot.qty = isKg ? roundKg(Math.min(requestedQty, availableQty)) : Math.min(requestedQty, availableQty);
+            const input = document.querySelector(`[oninput="updateEditProductLotQty(${index}, this.value)"]`);
+            if (input) input.value = lot.qty;
+            updateEditProductLotLimits();
+        }
+
+        function getEditProductStockQty() {
+            const rawValue = document.getElementById('edit-prod-qty')?.value || '0';
+            return getProductUnit({ unit: document.getElementById('edit-prod-unit')?.value }) === 'KG'
+                ? roundKg(parseFloat(String(rawValue).replace(',', '.')) || 0)
+                : Math.max(0, parseInt(rawValue, 10) || 0);
+        }
+
+        function updateEditProductLotLimits() {
+            const stockQty = getEditProductStockQty();
+            const isKg = getProductUnit({ unit: document.getElementById('edit-prod-unit')?.value }) === 'KG';
+            const allocatedQty = editingProductLots.reduce((sum, lot) => sum + (Number(lot.qty) || 0), 0);
+            editingProductLots.forEach((lot, index) => {
+                const otherLotsQty = allocatedQty - (Number(lot.qty) || 0);
+                const availableQty = Math.max(0, stockQty - otherLotsQty);
+                const input = document.querySelector(`[oninput="updateEditProductLotQty(${index}, this.value)"]`);
+                if (input) input.max = String(isKg ? roundKg(availableQty) : Math.floor(availableQty));
+            });
+            const info = document.getElementById('edit-prod-lot-stock-info');
+            if (info) {
+                const display = value => isKg ? `${roundKg(value).toFixed(3)} kg` : `${Math.floor(value)} un.`;
+                info.textContent = `Lotes: ${display(allocatedQty)} de ${display(stockQty)} em estoque • Disponível para lotes: ${display(Math.max(0, stockQty - allocatedQty))}`;
+                info.classList.toggle('text-red-600', allocatedQty > stockQty);
+                info.classList.toggle('text-slate-500', allocatedQty <= stockQty);
+            }
+        }
+
         function addProduct(e) {
             e.preventDefault();
             const name = document.getElementById('prod-name').value.trim();
             const category = document.getElementById('prod-category').value;
             const unit = normalizeProductUnit(document.getElementById('prod-unit')?.value);
             const barcode = String(document.getElementById('prod-barcode')?.value || '').trim();
+            const lot = String(document.getElementById('prod-lot')?.value || '').trim();
+            const expiry = String(document.getElementById('prod-expiry')?.value || '').trim();
             const rawQty = parseFloat(document.getElementById('prod-qty').value) || 0;
             const qty = unit === 'KG' ? roundKg(rawQty) : Math.max(0, parseInt(document.getElementById('prod-qty').value) || 0);
             const masterQty = parseInt(document.getElementById('prod-master-qty').value) || 12;
@@ -7107,6 +7640,9 @@
                 profitPercent,
                 unit,
                 barcode,
+                lot,
+                expiry,
+                lots: lot || expiry ? [{ lot, expiry, qty }] : [],
                 image: pendingProductPhotoData || null
             });
 
@@ -7117,6 +7653,8 @@
             document.getElementById('prod-master-qty').value = 12;
             document.getElementById('prod-unit').value = 'UN';
             document.getElementById('prod-barcode').value = '';
+            document.getElementById('prod-lot').value = '';
+            document.getElementById('prod-expiry').value = '';
             updateProductUnitFields();
             document.getElementById('prod-profit-percent').value = 35;
             document.getElementById('prod-cost-readonly').value = 'R$ 0,00';
@@ -7150,6 +7688,7 @@
             document.getElementById('edit-prod-category').value = p.category;
             document.getElementById('edit-prod-unit').value = getProductUnit(p);
             document.getElementById('edit-prod-barcode').value = p.barcode || '';
+            editingProductLots = getProductLots(p);
             document.getElementById('edit-prod-qty').value = getProductUnit(p) === 'KG'
                 ? Number(p.qty).toFixed(3)
                 : p.qty;
@@ -7159,6 +7698,7 @@
 
             editProductPhotoData = p.image || null;
             updateEditProductUnitFields();
+            renderEditProductLots();
             updateEditPhotoPreviewUI();
             recalcEditFromPurchase();
 
@@ -7256,9 +7796,15 @@
             const masterQty = Math.max(1, parseInt(document.getElementById('edit-prod-master-qty').value, 10) || 12);
             const purchasePrice = parseFloat(document.getElementById('edit-prod-purchase').value) || 0;
             const profitPercent = parseFloat(document.getElementById('edit-prod-profit-percent').value) || 0;
+            const lotsToSave = normalizeLotRecords(editingProductLots, unit);
+            const lotStockTotal = lotsToSave.reduce((sum, lot) => sum + lot.qty, 0);
 
             if (!name || purchasePrice <= 0) {
                 showToast('Preencha corretamente o nome e o preço de compra.', 'error');
+                return;
+            }
+            if (lotStockTotal > qty + (unit === 'KG' ? 0.001 : 0)) {
+                showToast('A quantidade total dos lotes não pode ultrapassar o estoque total do produto.', 'error');
                 return;
             }
             const duplicate = findDuplicateBarcode(barcode, code);
@@ -7275,6 +7821,7 @@
             p.profitPercent = profitPercent;
             p.unit = unit;
             p.barcode = barcode;
+            setProductLots(p, lotsToSave);
             p.image = editProductPhotoData;
 
             closeEditProductModal();
@@ -7358,6 +7905,7 @@
             const p = products.find(item => item.code === code);
             if (!p) return;
             const unit = getProductUnit(p);
+            if (delta < 0) consumeProductLots(p, Math.abs(delta));
             p.qty = unit === 'KG'
                 ? roundKg(Math.max(0, p.qty + delta))
                 : Math.max(0, p.qty + delta);
@@ -7373,6 +7921,7 @@
                 `Deseja excluir "[Cód. ${code}] ${name}"? O número de código ${code} não será reutilizado.`,
                 () => {
                     products = products.filter(p => p.code !== code);
+                    selectedTagProductCodes.delete(String(code));
                     renderEstoque();
                     renderVitrine();
                     updateNavStats();
@@ -7382,9 +7931,598 @@
             );
         }
 
+        function switchEstoqueSubtab(subtab) {
+            estoqueSubtab = ['produtos', 'tags', 'validades'].includes(subtab) ? subtab : 'produtos';
+            document.getElementById('estoque-subtab-produtos')?.classList.toggle('hidden', estoqueSubtab !== 'produtos');
+            document.getElementById('estoque-subtab-tags')?.classList.toggle('hidden', estoqueSubtab !== 'tags');
+            document.getElementById('estoque-subtab-validades')?.classList.toggle('hidden', estoqueSubtab !== 'validades');
+
+            const produtosBtn = document.getElementById('estoque-subtab-btn-produtos');
+            const tagsBtn = document.getElementById('estoque-subtab-btn-tags');
+            const validadesBtn = document.getElementById('estoque-subtab-btn-validades');
+            if (produtosBtn && tagsBtn && validadesBtn) {
+                produtosBtn.className = estoqueSubtab === 'produtos'
+                    ? 'flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition bg-white text-[#073442] shadow-sm'
+                    : 'flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition text-slate-600 hover:text-slate-900 hover:bg-white/70';
+                tagsBtn.className = estoqueSubtab === 'tags'
+                    ? 'flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition bg-white text-[#073442] shadow-sm'
+                    : 'flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition text-slate-600 hover:text-slate-900 hover:bg-white/70';
+                validadesBtn.className = estoqueSubtab === 'validades'
+                    ? 'flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition bg-white text-[#073442] shadow-sm'
+                    : 'flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition text-slate-600 hover:text-slate-900 hover:bg-white/70';
+            }
+
+            if (estoqueSubtab === 'tags') renderTagProductList();
+            if (estoqueSubtab === 'validades') renderExpiryProducts();
+        }
+
+        function toggleExpiryFilter() {
+            const checkbox = document.getElementById('expiry-filter-active');
+            const startInput = document.getElementById('expiry-date-start');
+            const endInput = document.getElementById('expiry-date-end');
+            const wrapper = document.getElementById('expiry-filter-dates');
+            if (!checkbox || !startInput || !endInput || !wrapper) return;
+
+            const enabled = checkbox.checked;
+            startInput.disabled = !enabled;
+            endInput.disabled = !enabled;
+            wrapper.classList.toggle('opacity-55', !enabled);
+            if (!enabled) {
+                expirySearchResults = [];
+                renderExpiryProducts();
+            } else {
+                const today = getTodayIsoDate();
+                if (!startInput.value) startInput.value = today;
+                if (!endInput.value) endInput.value = today;
+                wrapper.classList.remove('opacity-55');
+                expirySearchResults = getExpirySearchResults();
+                renderExpiryProducts();
+            }
+        }
+
+        function initializeExpiryControl() {
+            const checkbox = document.getElementById('expiry-filter-active');
+            const startInput = document.getElementById('expiry-date-start');
+            const endInput = document.getElementById('expiry-date-end');
+            const wrapper = document.getElementById('expiry-filter-dates');
+            if (!checkbox || !startInput || !endInput || !wrapper) return;
+
+            const today = getTodayIsoDate();
+            checkbox.checked = true;
+            startInput.disabled = false;
+            endInput.disabled = false;
+            if (!startInput.value) startInput.value = today;
+            if (!endInput.value) endInput.value = today;
+            wrapper.classList.remove('opacity-55');
+            expirySearchResults = getExpirySearchResults();
+            renderExpiryProducts();
+        }
+
+        function autoActivateExpiryFilter() {
+            const checkbox = document.getElementById('expiry-filter-active');
+            const startInput = document.getElementById('expiry-date-start');
+            const endInput = document.getElementById('expiry-date-end');
+            if (!checkbox || !startInput || !endInput) return;
+            if (startInput.value || endInput.value) checkbox.checked = true;
+            toggleExpiryFilter();
+        }
+
+        function formatExpiryDate(isoDate) {
+            const match = String(isoDate || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+            return match ? `${match[3]}/${match[2]}/${match[1]}` : '';
+        }
+
+        function getExpirySearchResults() {
+            const checkbox = document.getElementById('expiry-filter-active');
+            if (!checkbox?.checked) return [];
+            const start = document.getElementById('expiry-date-start')?.value || '';
+            const end = document.getElementById('expiry-date-end')?.value || '';
+            if (!start && !end) return [];
+
+            return products.flatMap(product => getProductLots(product)
+                .filter(lot => {
+                    if (!lot.expiry) return false;
+                    if (start && lot.expiry < start) return false;
+                    if (end && lot.expiry > end) return false;
+                    return true;
+                })
+                .map(lot => ({ ...lot, code: product.code, name: product.name, unit: getProductUnit(product) }))
+            ).sort((a, b) => {
+                const dateDiff = String(a.expiry).localeCompare(String(b.expiry));
+                return dateDiff !== 0 ? dateDiff : String(a.name).localeCompare(String(b.name), 'pt-BR');
+            });
+        }
+
+        function searchExpiryProducts() {
+            const checkbox = document.getElementById('expiry-filter-active');
+            const start = document.getElementById('expiry-date-start')?.value || '';
+            const end = document.getElementById('expiry-date-end')?.value || '';
+            if (!checkbox?.checked || (!start && !end)) {
+                checkbox.checked = false;
+                toggleExpiryFilter();
+                showToast('Marque o filtro e informe uma data para pesquisar.', 'error');
+                return;
+            }
+            if (start && end && start > end) {
+                showToast('A validade inicial não pode ser posterior à validade final.', 'error');
+                return;
+            }
+            expirySearchResults = getExpirySearchResults();
+            renderExpiryProducts();
+        }
+
+        function renderExpiryProducts() {
+            const tbody = document.getElementById('expiry-products-table-body');
+            const count = document.getElementById('expiry-results-count');
+            const checkbox = document.getElementById('expiry-filter-active');
+            if (!tbody) return;
+
+            if (!checkbox?.checked) {
+                expirySearchResults = [];
+                tbody.innerHTML = '<tr><td colspan="5" class="py-10 text-center text-slate-400 text-xs">Ative o filtro e selecione as datas para pesquisar.</td></tr>';
+                if (count) count.textContent = '0 produto(s)';
+                return;
+            }
+
+            const rows = expirySearchResults;
+            if (!rows.length) {
+                tbody.innerHTML = '<tr><td colspan="5" class="py-10 text-center text-slate-400 text-xs">Nenhum produto encontrado neste intervalo.</td></tr>';
+            } else {
+                tbody.innerHTML = rows.map(row => {
+                    const quantity = row.unit === 'KG'
+                        ? formatQuantityByUnit(row.qty, 'KG')
+                        : `${Number(row.qty) || 0} ${row.unit.toLowerCase()}`;
+                    return `<tr>
+                        <td class="py-3 px-4 font-mono font-bold text-slate-700">${row.code}</td>
+                        <td class="py-3 px-4 font-bold text-slate-900">${String(row.name).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]))}</td>
+                        <td class="py-3 px-4 font-mono text-xs text-slate-600">${String(row.lot || '-').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]))}</td>
+                        <td class="py-3 px-4 text-center font-extrabold text-amber-800">${formatExpiryDate(row.expiry)}</td>
+                        <td class="py-3 px-4 text-right font-bold text-slate-800">${quantity}</td>
+                    </tr>`;
+                }).join('');
+            }
+            if (count) count.textContent = `${rows.length} produto${rows.length === 1 ? '' : 's'}`;
+        }
+
+        function getExpiryCsvRows() {
+            return expirySearchResults.map(row => ({
+                code: row.code,
+                name: row.name,
+                lot: row.lot || '',
+                expiry: formatExpiryDate(row.expiry),
+                quantity: row.unit === 'KG'
+                    ? formatQuantityByUnit(row.qty, 'KG')
+                    : `${Number(row.qty) || 0} ${row.unit.toLowerCase()}`
+            }));
+        }
+
+        function exportExpiryToExcel() {
+            if (!expirySearchResults.length) {
+                showToast('Pesquise um intervalo com resultados antes de exportar.', 'error');
+                return;
+            }
+            const rows = getExpiryCsvRows();
+            const start = document.getElementById('expiry-date-start')?.value || '';
+            const end = document.getElementById('expiry-date-end')?.value || '';
+            const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, c => ({
+                '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+            }[c]));
+
+            const tableRows = rows.map(row => `
+                <tr>
+                    <td class="code">${escapeHtml(row.code)}</td>
+                    <td class="name">${escapeHtml(row.name)}</td>
+                    <td class="lot">${escapeHtml(row.lot || '-')}</td>
+                    <td class="date">${escapeHtml(row.expiry)}</td>
+                    <td class="qty">${escapeHtml(row.quantity)}</td>
+                </tr>`).join('');
+
+            const excelHtml = `<!DOCTYPE html>
+<html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+    <meta charset="UTF-8">
+    <xml>
+        <x:ExcelWorkbook>
+            <x:ExcelWorksheets>
+                <x:ExcelWorksheet>
+                    <x:Name>Controle de Validades</x:Name>
+                    <x:WorksheetOptions>
+                        <x:FreezePanes/>
+                        <x:FrozenNoSplit/>
+                        <x:SplitHorizontal>4</x:SplitHorizontal>
+                        <x:TopRowBottomPane>4</x:TopRowBottomPane>
+                        <x:Selected/>
+                        <x:ProtectContents>False</x:ProtectContents>
+                        <x:ProtectObjects>False</x:ProtectObjects>
+                        <x:ProtectScenarios>False</x:ProtectScenarios>
+                        <x:FitToPage/>
+                    </x:WorksheetOptions>
+                </x:ExcelWorksheet>
+            </x:ExcelWorksheets>
+        </x:ExcelWorkbook>
+    </xml>
+    <style>
+        table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+        .title { background: #073442; color: #ffffff; font-family: Arial; font-size: 16pt; font-weight: bold; text-align: center; height: 28px; }
+        .period { background: #dbeafe; color: #1e293b; font-family: Arial; font-size: 10pt; font-weight: bold; text-align: center; height: 22px; }
+        th { background: #073442; color: #ffffff; font-family: Arial; font-size: 10pt; font-weight: bold; text-align: center; vertical-align: middle; border: 1px solid #94a3b8; height: 24px; }
+        td { font-family: Arial; font-size: 10pt; color: #1e293b; border: 1px solid #94a3b8; height: 22px; vertical-align: middle; padding: 4px; }
+        tr:nth-child(even) td { background: #f1f5f9; }
+        .code { mso-number-format:"@"; text-align: center; font-weight: bold; }
+        .name { width: 260px; text-align: left; font-weight: bold; }
+        .lot { width: 150px; mso-number-format:"@"; text-align: center; }
+        .date { width: 110px; mso-number-format:"dd/mm/yyyy"; text-align: center; color: #92400e; font-weight: bold; }
+        .qty { width: 180px; text-align: right; font-weight: bold; }
+    </style>
+</head>
+<body>
+    <table>
+        <colgroup>
+            <col style="width:70px"><col style="width:260px"><col style="width:150px"><col style="width:110px"><col style="width:180px">
+        </colgroup>
+        <tr><td colspan="5" class="title">Controle de Validades</td></tr>
+        <tr><td colspan="5" class="period">Período: ${escapeHtml(formatExpiryDate(start) || 'sem início')} a ${escapeHtml(formatExpiryDate(end) || 'sem fim')}</td></tr>
+        <tr><td colspan="5"></td></tr>
+        <tr>
+            <th>Código</th>
+            <th>Nome do produto</th>
+            <th>Lote</th>
+            <th>Validade</th>
+            <th>Quantidade em sistema</th>
+        </tr>
+        ${tableRows}
+    </table>
+</body>
+</html>`;
+
+            const blob = new Blob(['\ufeff' + excelHtml], { type: 'application/vnd.ms-excel;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `controle-validades-${new Date().toISOString().slice(0, 10)}.xls`;
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            URL.revokeObjectURL(url);
+        }
+
+        function printExpiryReport() {
+            if (!expirySearchResults.length) {
+                showToast('Pesquise um intervalo com resultados antes de imprimir.', 'error');
+                return;
+            }
+            const start = document.getElementById('expiry-date-start')?.value || '';
+            const end = document.getElementById('expiry-date-end')?.value || '';
+            const rows = getExpiryCsvRows();
+            const printArea = document.getElementById('expiry-print-area');
+            if (!printArea) return;
+
+            printArea.innerHTML = `
+                <div style="text-align:center;margin-bottom:5mm;">
+                    <h2 style="margin:0 0 2mm 0;font-size:18pt;">Controle de Validades</h2>
+                    <p style="margin:0;font-size:10pt;">Período: ${formatExpiryDate(start) || 'sem início'} a ${formatExpiryDate(end) || 'sem fim'} • ${rows.length} produto(s)</p>
+                </div>
+                <table style="width:100%;border-collapse:collapse;font-size:9pt;">
+                    <thead>
+                        <tr>
+                            <th style="width:10%;text-align:center;">Código</th>
+                            <th style="width:38%;text-align:left;">Nome do produto</th>
+                            <th style="width:18%;text-align:center;">Lote</th>
+                            <th style="width:14%;text-align:center;">Validade</th>
+                            <th style="width:20%;text-align:right;">Quantidade em sistema</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${rows.map(row => `<tr style="break-inside:avoid;page-break-inside:avoid;">
+                            <td style="text-align:center;font-family:monospace;font-weight:bold;">${row.code}</td>
+                            <td style="font-weight:bold;">${String(row.name).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]))}</td>
+                            <td style="text-align:center;font-family:monospace;">${String(row.lot || '-').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]))}</td>
+                            <td style="text-align:center;font-weight:bold;">${row.expiry}</td>
+                            <td style="text-align:right;font-weight:bold;">${row.quantity}</td>
+                        </tr>`).join('')}
+                    </tbody>
+                </table>`;
+
+            document.body.classList.remove('tag-printing');
+            document.body.classList.remove('receipt-printing');
+            document.body.classList.add('expiry-printing');
+            window.addEventListener('afterprint', () => document.body.classList.remove('expiry-printing'), { once: true });
+            setTimeout(() => window.print(), 80);
+            setTimeout(() => document.body.classList.remove('expiry-printing'), 1500);
+        }
+
+        function getTagBarcode(product) {
+            const existing = String(product?.barcode || '').trim();
+            if (existing) return existing;
+            const code = String(product?.code ?? '').replace(/\D/g, '') || '0';
+            return `789${code.padStart(9, '0').slice(-9)}`;
+        }
+
+        function getTagUnitLabel(product) {
+            return getProductUnit(product).toLowerCase();
+        }
+
+        function getTagSelectedProducts() {
+            return products.filter(p => selectedTagProductCodes.has(String(p.code)));
+        }
+
+        function renderTagProductList() {
+            const tbody = document.getElementById('tag-products-table-body');
+            const searchInput = document.getElementById('tag-product-search');
+            if (!tbody) return;
+
+            const availableCodes = new Set(products.map(p => String(p.code)));
+            selectedTagProductCodes.forEach(code => {
+                if (!availableCodes.has(code)) selectedTagProductCodes.delete(code);
+            });
+
+            const search = normalizeText(searchInput?.value || '');
+            const filtered = products.filter(p => {
+                const barcode = getTagBarcode(p);
+                return normalizeText(p.name).includes(search) ||
+                    String(p.code).includes(search) ||
+                    normalizeText(barcode).includes(search);
+            });
+
+            if (!filtered.length) {
+                tbody.innerHTML = '<tr><td colspan="5" class="py-8 text-center text-slate-400 text-xs">Nenhum produto encontrado.</td></tr>';
+            } else {
+                tbody.innerHTML = filtered.map(p => {
+                    const checked = selectedTagProductCodes.has(String(p.code));
+                    const unit = getTagUnitLabel(p);
+                    const price = formatCurrency(getUnitSalePrice(p));
+                    const barcode = getTagBarcode(p).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+                    return `<tr>
+                        <td class="py-3 px-4 text-center">
+                            <input type="checkbox" aria-label="Selecionar ${String(p.name).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]))}" ${checked ? 'checked' : ''}
+                                onchange="toggleTagProductSelection(${Number(p.code)})"
+                                class="w-4 h-4 rounded border-slate-300 text-[#073442] focus:ring-[#073442]">
+                        </td>
+                        <td class="py-3 px-4 font-mono font-bold text-slate-700">${p.code}</td>
+                        <td class="py-3 px-4 font-bold text-slate-900">${String(p.name).replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]))}</td>
+                        <td class="py-3 px-4 font-mono text-xs text-slate-600">${barcode}</td>
+                        <td class="py-3 px-4 text-right font-black text-emerald-700">${price} / ${unit}</td>
+                    </tr>`;
+                }).join('');
+            }
+
+            updateTagSelectionUI(filtered);
+        }
+
+        function toggleTagProductSelection(code) {
+            const key = String(code);
+            if (selectedTagProductCodes.has(key)) selectedTagProductCodes.delete(key);
+            else selectedTagProductCodes.add(key);
+            renderTagProductList();
+        }
+
+        function toggleSelectAllVisibleTags() {
+            const search = normalizeText(document.getElementById('tag-product-search')?.value || '');
+            const visible = products.filter(p =>
+                normalizeText(p.name).includes(search) ||
+                String(p.code).includes(search) ||
+                normalizeText(getTagBarcode(p)).includes(search)
+            );
+            const allSelected = visible.length > 0 && visible.every(p => selectedTagProductCodes.has(String(p.code)));
+            visible.forEach(p => allSelected
+                ? selectedTagProductCodes.delete(String(p.code))
+                : selectedTagProductCodes.add(String(p.code))
+            );
+            renderTagProductList();
+        }
+
+        function updateTagSelectionUI(visibleProducts) {
+            const selectedCount = getTagSelectedProducts().length;
+            const countEl = document.getElementById('tag-selected-count');
+            const printCountEl = document.getElementById('tag-print-count');
+            const selectAllBtn = document.getElementById('tag-select-all-btn');
+            if (countEl) countEl.textContent = `${selectedCount} selecionado${selectedCount === 1 ? '' : 's'}`;
+            if (printCountEl) printCountEl.textContent = String(selectedCount);
+            if (selectAllBtn) {
+                const visible = visibleProducts || products;
+                const allVisibleSelected = visible.length > 0 && visible.every(p => selectedTagProductCodes.has(String(p.code)));
+                selectAllBtn.textContent = allVisibleSelected ? 'Desmarcar Todos' : 'Selecionar Todos';
+            }
+        }
+
+        function openTagPrintModal() {
+            const selected = getTagSelectedProducts();
+            if (!selected.length) {
+                showToast('Selecione pelo menos um produto para imprimir.', 'error');
+                return;
+            }
+            const modal = document.getElementById('tag-print-modal');
+            if (modal) {
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            }
+            renderTagPreview();
+        }
+
+        function closeTagPrintModal() {
+            const modal = document.getElementById('tag-print-modal');
+            if (modal) {
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+            }
+        }
+
+        function renderTagBarcode(container, barcode) {
+            container.replaceChildren();
+            const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+            container.appendChild(svg);
+            try {
+                if (!window.JsBarcode) throw new Error('JsBarcode indisponível');
+                JsBarcode(svg, barcode, {
+                    format: 'CODE128',
+                    width: 2,
+                    height: 26,
+                    displayValue: false,
+                    margin: 0,
+                    lineColor: '#000000',
+                    background: '#ffffff'
+                });
+            } catch (error) {
+                container.replaceChildren();
+                const canvas = document.createElement('canvas');
+                canvas.width = 420;
+                canvas.height = 80;
+                const ctx = canvas.getContext('2d');
+                if (ctx) {
+                    ctx.fillStyle = '#fff';
+                    ctx.fillRect(0, 0, canvas.width, canvas.height);
+                    ctx.fillStyle = '#000';
+                    let x = 10;
+                    const seed = [...String(barcode)].reduce((sum, char) => sum + char.charCodeAt(0), 0);
+                    for (let i = 0; i < 180; i++) {
+                        const barWidth = ((seed + i * 7) % 4) + 1;
+                        if (i % 2 === 0) ctx.fillRect(x, 4, barWidth, 58);
+                        x += barWidth + 2;
+                        if (x > canvas.width - 10) break;
+                    }
+                }
+                container.appendChild(canvas);
+            }
+        }
+
+        function createTagLabel(product, displayMode = 'preview') {
+            const format = document.getElementById('tag-format')?.value || '80x30';
+            const label = document.createElement('div');
+            label.className = 'tag-label';
+
+            const dimensions = {
+                '80x30': ['80mm', '30mm'],
+                '60x40': ['60mm', '40mm'],
+                '50x30': ['50mm', '30mm'],
+                '40x25': ['40mm', '25mm'],
+                'a4-3x10': ['63mm', '25.4mm'],
+                'a4-2x7': ['94mm', '38mm']
+            };
+            const [width, height] = dimensions[format] || dimensions['80x30'];
+            if (displayMode === 'preview') {
+                const previewScale = format === 'a4-3x10' ? 1.55 : format === 'a4-2x7' ? 1.05 : 2.25;
+                const mmToPx = 3.78;
+                label.style.width = `${parseFloat(width) * mmToPx * (previewScale / 2.25)}px`;
+                label.style.height = `${parseFloat(height) * mmToPx * (previewScale / 2.25)}px`;
+                label.style.border = '1px solid #cbd5e1';
+            } else {
+                label.style.width = width;
+                label.style.height = height;
+            }
+
+            const name = document.createElement('div');
+            name.className = 'tag-label-name';
+            name.textContent = String(product.name);
+            name.style.flex = '0 0 auto';
+            name.style.fontSize = format === '40x25' ? '8pt' : format === 'a4-3x10' ? '8pt' : '10pt';
+            name.style.lineHeight = '1';
+
+            const price = document.createElement('div');
+            price.className = 'tag-label-price';
+            price.textContent = `${formatCurrency(getUnitSalePrice(product))} / ${getTagUnitLabel(product)}`;
+            price.style.flex = '0 0 auto';
+            price.style.fontSize = format === '40x25' ? '10pt' : format === 'a4-3x10' ? '10pt' : '12pt';
+            price.style.lineHeight = '1';
+            price.style.marginTop = '0.4mm';
+
+            const barcodeWrap = document.createElement('div');
+            barcodeWrap.className = 'tag-label-barcode';
+            barcodeWrap.style.height = '10mm';
+            barcodeWrap.style.marginTop = '0.3mm';
+
+            const barcodeValue = getTagBarcode(product);
+            const svgContainer = document.createElement('div');
+            svgContainer.style.width = '100%';
+            svgContainer.style.display = 'flex';
+            svgContainer.style.justifyContent = 'center';
+            renderTagBarcode(svgContainer, barcodeValue);
+            barcodeWrap.appendChild(svgContainer);
+
+            const barcodeNumber = document.createElement('div');
+            barcodeNumber.className = 'tag-label-barcode-number';
+            barcodeNumber.textContent = barcodeValue;
+            barcodeWrap.appendChild(barcodeNumber);
+
+            label.append(name, price, barcodeWrap);
+            return label;
+        }
+
+        function getTagCopies() {
+            const input = document.getElementById('tag-copies');
+            return Math.max(1, Math.min(999, parseInt(input?.value, 10) || 1));
+        }
+
+        function renderTagPreview() {
+            const preview = document.getElementById('tag-preview-area');
+            const printCount = document.getElementById('tag-preview-count');
+            if (!preview) return;
+            const selected = getTagSelectedProducts();
+            const copies = getTagCopies();
+            if (printCount) printCount.textContent = `${selected.length * copies} etiqueta(s) — ${selected.length} produto(s)`;
+
+            const format = document.getElementById('tag-format')?.value || '80x30';
+            preview.replaceChildren();
+            preview.style.display = 'grid';
+            preview.style.gap = format.startsWith('a4') ? '8px' : '10px';
+            preview.style.justifyContent = 'center';
+            preview.style.padding = '12px';
+            if (format === 'a4-3x10') {
+                preview.style.gridTemplateColumns = 'repeat(3, auto)';
+                preview.style.width = '780px';
+                preview.style.maxWidth = '100%';
+            } else if (format === 'a4-2x7') {
+                preview.style.gridTemplateColumns = 'repeat(2, auto)';
+                preview.style.width = '760px';
+                preview.style.maxWidth = '100%';
+            } else {
+                preview.style.gridTemplateColumns = 'repeat(auto-fit, minmax(150px, auto))';
+                preview.style.width = '100%';
+                preview.style.maxWidth = '760px';
+            }
+
+            selected.forEach(product => {
+                for (let copy = 0; copy < copies; copy++) {
+                    preview.appendChild(createTagLabel(product, 'preview'));
+                }
+            });
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function confirmTagPrint() {
+            const selected = getTagSelectedProducts();
+            if (!selected.length) {
+                showToast('Selecione pelo menos um produto para imprimir.', 'error');
+                closeTagPrintModal();
+                return;
+            }
+
+            const format = document.getElementById('tag-format')?.value || '80x30';
+            const copies = getTagCopies();
+            const printArea = document.getElementById('tag-print-area');
+            if (!printArea) return;
+
+            printArea.className = `format-${format}`;
+            printArea.replaceChildren();
+            selected.forEach(product => {
+                for (let copy = 0; copy < copies; copy++) {
+                    printArea.appendChild(createTagLabel(product, 'print'));
+                }
+            });
+
+            document.body.classList.add('tag-printing');
+            window.addEventListener('afterprint', () => document.body.classList.remove('tag-printing'), { once: true });
+            setTimeout(() => window.print(), 80);
+            setTimeout(() => document.body.classList.remove('tag-printing'), 1500);
+        }
+
         function renderEstoque() {
             const tbody = document.getElementById('estoque-table-body');
             const search = normalizeText(document.getElementById('estoque-search').value);
+            if (typeof renderTagProductList === 'function') renderTagProductList();
+            if (typeof expirySearchResults !== 'undefined' && document.getElementById('expiry-filter-active')?.checked) {
+                expirySearchResults = getExpirySearchResults();
+                if (typeof renderExpiryProducts === 'function') renderExpiryProducts();
+            }
 
             const filtered = products.filter(p =>
                 normalizeText(p.name).includes(search) ||
@@ -7720,6 +8858,32 @@
             return lastResponse;
         }
 
+        function prepareInvoiceLotRecords(item, totalQty) {
+            const sourceLots = Array.isArray(item?.lots) && item.lots.length
+                ? item.lots
+                : (item?.lot || item?.expiry ? [{ lot: item.lot, expiry: item.expiry, qty: totalQty }] : []);
+            const records = sourceLots.map(lot => ({
+                lot: String(lot?.lot || '').trim(),
+                expiry: normalizeInvoiceDate(String(lot?.expiry || '').trim()),
+                qty: Math.max(0, Number(lot?.qty) || 0),
+                missingQty: lot?.qty === undefined || lot?.qty === null || lot?.qty === ''
+            })).filter(lot => lot.lot || lot.expiry);
+            if (!records.length) return [];
+
+            const missing = records.filter(lot => lot.missingQty);
+            const knownQty = records.reduce((sum, lot) => sum + (lot.missingQty ? 0 : lot.qty), 0);
+            if (missing.length) {
+                const remainder = Math.max(0, Number(totalQty) - knownQty);
+                const share = remainder / missing.length;
+                missing.forEach((lot, index) => {
+                    lot.qty = index === missing.length - 1
+                        ? Math.max(0, remainder - share * index)
+                        : share;
+                });
+            }
+            return records.map(({ lot, expiry, qty }) => ({ lot, expiry, qty }));
+        }
+
         function mergeInvoiceExtractedItems(items) {
             const merged = [];
 
@@ -7730,6 +8894,7 @@
                 const existing = merged.find(entry => normalizeText(entry.name) === key);
                 const qty = Math.max(0.01, Number(item.qty) || 1);
                 const price = Math.max(0.01, Number(item.unitPurchasePrice) || 1);
+                const lots = prepareInvoiceLotRecords(item, qty);
 
                 if (existing) {
                     const totalQty = existing.qty + qty;
@@ -7737,12 +8902,22 @@
                         (existing.unitPurchasePrice * existing.qty) + (price * qty)
                     ) / totalQty;
                     existing.qty = totalQty;
+                    lots.forEach(lot => {
+                        const match = existing.lots.find(current =>
+                            current.lot === lot.lot && current.expiry === lot.expiry
+                        );
+                        if (match) match.qty += lot.qty;
+                        else existing.lots.push({ ...lot });
+                    });
                 } else {
                     merged.push({
                         name,
                         qty,
                         unitPurchasePrice: price,
-                        category: item.category
+                        category: item.category,
+                        unit: item.unit,
+                        barcode: item.barcode,
+                        lots
                     });
                 }
             }
@@ -7788,6 +8963,47 @@
             return element ? String(element.textContent || '').trim() : '';
         }
 
+        function normalizeInvoiceDate(value) {
+            const raw = String(value || '').trim();
+            if (!raw) return '';
+            const isoMatch = raw.match(/^(\d{4})[-\/](\d{2})[-\/](\d{2})/);
+            if (isoMatch) return `${isoMatch[1]}-${isoMatch[2]}-${isoMatch[3]}`;
+            const brMatch = raw.match(/^(\d{2})[-\/](\d{2})[-\/](\d{4})/);
+            if (brMatch) return `${brMatch[3]}-${brMatch[2]}-${brMatch[1]}`;
+            return '';
+        }
+
+        function extractLotAndExpiry(prod) {
+            const rastros = Array.from(prod.getElementsByTagName('rastro'));
+            const lots = rastros.map(rastro => ({
+                lot: getXmlTagText(rastro, 'nLote') || getXmlTagText(rastro, 'lote'),
+                expiry: normalizeInvoiceDate(getXmlTagText(rastro, 'dVal') || getXmlTagText(rastro, 'dataValidade')),
+                qty: getXmlTagText(rastro, 'qLote')
+                    ? Number(String(getXmlTagText(rastro, 'qLote')).replace(',', '.'))
+                    : undefined
+            })).filter(item => item.lot || item.expiry);
+
+            if (!lots.length) {
+                const extraInfo = getXmlTagText(prod, 'infAdProd') || getXmlTagText(prod, 'xInfAdic');
+                if (extraInfo) {
+                    const lotMatch = extraInfo.match(/(?:lote(?:s)?|batch)\s*[:#]?\s*([A-Za-z0-9][A-Za-z0-9._\/-]*)/i);
+                    const expiryMatch = extraInfo.match(/(?:valid(?:ade|a)|venc(?:imento)?|exp)\s*[:.]?\s*(\d{2}[-\/]\d{2}[-\/]\d{4}|\d{4}[-\/]\d{2}[-\/]\d{2})/i);
+                    if (lotMatch || expiryMatch) {
+                        lots.push({
+                            lot: lotMatch ? lotMatch[1].trim() : '',
+                            expiry: expiryMatch ? normalizeInvoiceDate(expiryMatch[1]) : '',
+                            qty: undefined
+                        });
+                    }
+                }
+            }
+            return {
+                lots,
+                lot: lots[0]?.lot || '',
+                expiry: lots[0]?.expiry || ''
+            };
+        }
+
         function parseInvoiceXmlText(xmlText) {
             const parser = new DOMParser();
             const doc = parser.parseFromString(xmlText, 'application/xml');
@@ -7803,13 +9019,17 @@
                 const qty = Number(String(getXmlTagText(prod, 'qCom')).replace(',', '.')) || 1;
                 const purchasePrice = Number(String(getXmlTagText(prod, 'vUnCom')).replace(',', '.')) || 1;
                 const name = getXmlTagText(prod, 'xProd') || `Item ${idx + 1}`;
+                const lotAndExpiry = extractLotAndExpiry(prod);
                 return {
                     name,
                     qty,
                     unitPurchasePrice: purchasePrice,
                     unit: mapInvoiceXmlUnit(unitRaw),
                     barcode: barcode && barcode !== 'SEM GTIN' ? barcode : '',
-                    category: defaultCategory
+                    category: defaultCategory,
+                    lots: lotAndExpiry.lots,
+                    lot: lotAndExpiry.lot,
+                    expiry: lotAndExpiry.expiry
                 };
             }).filter(Boolean);
 
@@ -7845,6 +9065,9 @@
                             category: (businessProfile.categories || []).includes(item.category) ? item.category : defaultCategory,
                             unit,
                             barcode: finalBarcode,
+                            lots: prepareInvoiceLotRecords(item, item.qty),
+                            lot: String(item.lot || item.lots?.[0]?.lot || '').trim(),
+                            expiry: normalizeInvoiceDate(String(item.expiry || item.lots?.[0]?.expiry || '').trim()),
                             matchedCode: barcodeMatch ? barcodeMatch.code : (matched ? matched.code : null)
                         };
                     });
@@ -7886,10 +9109,11 @@ Para cada produto identificado, retorne:
 - "unitPurchasePrice": valor unitário de compra em reais (número decimal, ex: 3.45). Se a nota mostrar apenas o valor total do item, divida pelo qty.
 - "unit": unidade de venda exata entre "UN", "KG", "G", "CX", "DZ", "MAÇO", "BDJ", "LT", "PCT", "SACO", "SACHÊ". Use "KG" quando a unidade comercial ou balança indicar peso.
 - "barcode": código de barras numérico visível, ou "SEM GTIN" quando não houver código.
+- "lots": lista de TODOS os lotes deste produto presentes no documento; cada item deve ter "lot", "expiry" no formato YYYY-MM-DD, e "qty" como quantidade daquele lote. Use [] quando o documento não trouxer lote/validade.
 - "category": uma das opções exatas: "${catsList}".
 
 Retorne EXCLUSIVAMENTE um JSON válido com a estrutura:
-{ "items": [ { "name": "...", "qty": 10, "unitPurchasePrice": 3.50, "unit": "UN", "barcode": "789000000001", "category": "${defaultCategory}" } ] }`;
+{ "items": [ { "name": "...", "qty": 10, "unitPurchasePrice": 3.50, "unit": "UN", "barcode": "789000000001", "lots": [{ "lot": "LT2405", "expiry": "2027-05-30", "qty": 6 }, { "lot": "LT2406", "expiry": "2027-06-30", "qty": 4 }], "category": "${defaultCategory}" } ] }`;
 
                 const allExtractedItems = [];
 
@@ -7955,6 +9179,9 @@ Retorne EXCLUSIVAMENTE um JSON válido com a estrutura:
                         category: validCategory,
                         unit,
                         barcode: finalBarcode,
+                        lots: prepareInvoiceLotRecords(item, Number(item.qty) || 1),
+                        lot: String(item.lot || item.lots?.[0]?.lot || '').trim(),
+                        expiry: normalizeInvoiceDate(String(item.expiry || item.lots?.[0]?.expiry || '').trim()),
                         matchedCode: barcodeMatch ? barcodeMatch.code : (matched ? matched.code : null)
                     };
                 });
@@ -7997,6 +9224,24 @@ Retorne EXCLUSIVAMENTE um JSON válido com a estrutura:
                     `<option value="" ${item.matchedCode === null ? 'selected' : ''}>+ Cadastrar como NOVO Produto</option>`,
                     ...products.map(p => `<option value="${p.code}" ${item.matchedCode === p.code ? 'selected' : ''}>Somar ao [Cód. ${p.code}] ${p.name} (Atual: ${p.qty} un.)</option>`)
                 ].join('');
+                const lotRows = (item.lots || []).map((lot, lotIdx) => `
+                    <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end p-2 bg-white border border-slate-200 rounded-lg">
+                        <div class="sm:col-span-4">
+                            <label class="block text-[9px] font-bold text-slate-400 mb-1">Lote</label>
+                            <input type="text" value="${String(lot.lot || '').replace(/[&<>"']/g, c => ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]))}" oninput="pendingInvoiceItems[${idx}].lots[${lotIdx}].lot = this.value.trim()" placeholder="Número do lote" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-700">
+                        </div>
+                        <div class="sm:col-span-4">
+                            <label class="block text-[9px] font-bold text-slate-400 mb-1">Validade</label>
+                            <input type="date" value="${String(lot.expiry || '')}" onchange="pendingInvoiceItems[${idx}].lots[${lotIdx}].expiry = this.value" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-700">
+                        </div>
+                        <div class="sm:col-span-3">
+                            <label class="block text-[9px] font-bold text-slate-400 mb-1">Quantidade do lote</label>
+                            <input type="number" min="0" max="${Math.max(0, item.qty - item.lots.reduce((sum, other, otherIdx) => sum + (otherIdx === lotIdx ? 0 : Number(other.qty) || 0), 0))}" step="${item.unit === 'KG' ? '0.001' : '1'}" value="${Number(lot.qty) || 0}" oninput="updateInvoiceLotQty(${idx}, ${lotIdx}, this.value)" class="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg font-bold text-slate-700">
+                        </div>
+                        <button type="button" onclick="removeInvoiceLot(${idx}, ${lotIdx})" class="sm:col-span-1 p-2 text-red-600 hover:bg-red-50 rounded-lg" aria-label="Remover lote">
+                            <i data-lucide="trash-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>`).join('');
 
                 return `
                     <div class="p-3 bg-slate-50 rounded-xl border border-slate-200/90 grid grid-cols-1 lg:grid-cols-12 gap-2.5 items-center text-xs">
@@ -8023,10 +9268,20 @@ Retorne EXCLUSIVAMENTE um JSON válido com a estrutura:
                             <input type="text" inputmode="numeric" value="${item.barcode || ''}" oninput="pendingInvoiceItems[${idx}].barcode = this.value.trim()" class="w-full px-2.5 py-1.5 bg-white border border-slate-200 rounded-lg font-bold text-slate-700">
                         </div>
 
+                        <div class="lg:col-span-12 rounded-lg border border-slate-200 bg-slate-100/70 p-2.5 space-y-2">
+                            <div class="flex items-center justify-between gap-2">
+                                <span class="text-[10px] font-extrabold text-slate-600">Lotes e validade identificados</span>
+                                <button type="button" onclick="addInvoiceLot(${idx})" class="px-2.5 py-1.5 rounded-lg text-[10px] font-extrabold text-[#073442] bg-white border border-slate-200 hover:bg-sky-50 inline-flex items-center gap-1">
+                                    <i data-lucide="plus" class="w-3 h-3"></i> Adicionar lote
+                                </button>
+                            </div>
+                            <div class="space-y-2">${lotRows || '<p class="text-[10px] text-slate-400">Nenhum lote encontrado no documento.</p>'}</div>
+                        </div>
+
                         <div class="lg:col-span-2 flex items-center gap-1.5">
                             <div class="flex-1">
                                 <span class="text-[9px] font-bold text-slate-400 block">Qtd Nota</span>
-                                <input type="number" min="${item.unit === 'KG' ? '0.001' : '1'}" step="${item.unit === 'KG' ? '0.001' : '1'}" value="${item.qty}" oninput="pendingInvoiceItems[${idx}].qty = pendingInvoiceItems[${idx}].unit === 'KG' ? roundKg(parseFloat(String(this.value).replace(',', '.')) || 0) : Math.max(1, parseInt(this.value) || 1)" class="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg font-bold text-center">
+                                <input type="number" min="${item.unit === 'KG' ? '0.001' : '1'}" step="${item.unit === 'KG' ? '0.001' : '1'}" value="${item.qty}" oninput="updateInvoiceItemQty(${idx}, this.value)" class="w-full px-2 py-1 bg-white border border-slate-200 rounded-lg font-bold text-center">
                             </div>
                             <span class="text-slate-400 font-bold pt-3">×</span>
                             <div class="flex-1">
@@ -8042,6 +9297,80 @@ Retorne EXCLUSIVAMENTE um JSON válido com a estrutura:
                     </div>
                 `;
             }).join('');
+            pendingInvoiceItems.forEach((_, index) => updateInvoiceLotLimits(index));
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function addInvoiceLot(itemIndex) {
+            const item = pendingInvoiceItems[itemIndex];
+            if (!item) return;
+            if (!Array.isArray(item.lots)) item.lots = [];
+            item.lots.push({ lot: '', expiry: '', qty: 0 });
+            renderInvoiceReviewList();
+        }
+
+        function removeInvoiceLot(itemIndex, lotIndex) {
+            const item = pendingInvoiceItems[itemIndex];
+            if (!item || !Array.isArray(item.lots)) return;
+            item.lots.splice(lotIndex, 1);
+            renderInvoiceReviewList();
+        }
+
+        function updateInvoiceLotQty(itemIndex, lotIndex, rawValue) {
+            const item = pendingInvoiceItems[itemIndex];
+            const lot = item?.lots?.[lotIndex];
+            if (!lot) return;
+            const requestedQty = item.unit === 'KG'
+                ? roundKg(parseFloat(String(rawValue).replace(',', '.')) || 0)
+                : Math.max(0, parseInt(rawValue, 10) || 0);
+            const otherLotsQty = item.lots.reduce((sum, other, index) =>
+                sum + (index === lotIndex ? 0 : Number(other.qty) || 0), 0);
+            const maxQty = Math.max(0, (Number(item.qty) || 0) - otherLotsQty);
+            lot.qty = item.unit === 'KG' ? roundKg(Math.min(requestedQty, maxQty)) : Math.min(requestedQty, maxQty);
+            const input = document.querySelector(`[oninput="updateInvoiceLotQty(${itemIndex}, ${lotIndex}, this.value)"]`);
+            if (input) input.value = lot.qty;
+            updateInvoiceLotLimits(itemIndex);
+        }
+
+        function updateInvoiceLotLimits(itemIndex) {
+            const item = pendingInvoiceItems[itemIndex];
+            if (!item || !Array.isArray(item.lots)) return;
+            item.lots.forEach((lot, lotIndex) => {
+                const otherLotsQty = item.lots.reduce((sum, other, index) =>
+                    sum + (index === lotIndex ? 0 : Number(other.qty) || 0), 0);
+                const maxQty = Math.max(0, (Number(item.qty) || 0) - otherLotsQty);
+                const input = document.querySelector(`[oninput="updateInvoiceLotQty(${itemIndex}, ${lotIndex}, this.value)"]`);
+                if (input) input.max = String(item.unit === 'KG' ? roundKg(maxQty) : Math.floor(maxQty));
+            });
+        }
+
+        function updateInvoiceItemQty(itemIndex, rawValue) {
+            const item = pendingInvoiceItems[itemIndex];
+            if (!item) return;
+            const previousQty = Number(item.qty) || 0;
+            const nextQty = item.unit === 'KG'
+                ? roundKg(parseFloat(String(rawValue).replace(',', '.')) || 0)
+                : Math.max(1, parseInt(rawValue, 10) || 1);
+            item.qty = nextQty;
+            const lotTotal = (item.lots || []).reduce((sum, lot) => sum + (Number(lot.qty) || 0), 0);
+            if (lotTotal > 0 && previousQty > 0) {
+                const scale = nextQty / previousQty;
+                item.lots.forEach(lot => {
+                    lot.qty = item.unit === 'KG'
+                        ? roundKg((Number(lot.qty) || 0) * scale)
+                        : Math.round((Number(lot.qty) || 0) * scale);
+                });
+            } else if (item.lots?.length === 1) {
+                item.lots[0].qty = nextQty;
+            }
+            let remainingQty = nextQty;
+            item.lots?.forEach(lot => {
+                lot.qty = item.unit === 'KG'
+                    ? roundKg(Math.min(Number(lot.qty) || 0, remainingQty))
+                    : Math.min(Number(lot.qty) || 0, remainingQty);
+                remainingQty = Math.max(0, remainingQty - lot.qty);
+            });
+            updateInvoiceLotLimits(itemIndex);
         }
 
         function closeInvoiceReview() {
@@ -8056,12 +9385,43 @@ Retorne EXCLUSIVAMENTE um JSON válido com a estrutura:
                 return;
             }
 
+            for (const item of selectedItems) {
+                const unit = normalizeProductUnit(item.unit);
+                const tolerance = unit === 'KG' ? 0.001 : 0;
+                const incomingLotQty = (item.lots || []).reduce((sum, lot) => sum + (Number(lot.qty) || 0), 0);
+                if (incomingLotQty > (Number(item.qty) || 0) + tolerance) {
+                    showToast(`A soma dos lotes de "${item.name}" ultrapassa a quantidade informada na nota. Ajuste as quantidades dos lotes.`, 'error');
+                    return;
+                }
+
+                const totalUnitsToAdd = (Number(item.qty) || 0) * (Number(item.multiplier) || 1);
+                const incomingLotUnits = incomingLotQty * (Number(item.multiplier) || 1);
+                const barcodeMatch = String(item.barcode || '').trim()
+                    ? products.find(p => String(p.barcode || '').trim() === String(item.barcode).trim())
+                    : null;
+                const existing = barcodeMatch || products.find(p => Number(p.code) === Number(item.matchedCode));
+                if (existing) {
+                    const existingLotQty = getProductLots(existing).reduce((sum, lot) => sum + (Number(lot.qty) || 0), 0);
+                    if (existingLotQty + incomingLotUnits > (Number(existing.qty) || 0) + totalUnitsToAdd + tolerance) {
+                        showToast(`Os lotes de "${item.name}" ultrapassariam o estoque total do produto. Revise as quantidades antes de continuar.`, 'error');
+                        return;
+                    }
+                }
+            }
+
             let updatedCount = 0;
             let createdCount = 0;
 
             selectedItems.forEach(item => {
                 const totalUnitsToAdd = item.qty * item.multiplier;
                 const unit = normalizeProductUnit(item.unit);
+                const incomingLots = normalizeLotRecords(
+                    (item.lots || []).map(lot => ({
+                        ...lot,
+                        qty: (Number(lot.qty) || 0) * item.multiplier
+                    })),
+                    unit
+                ).filter(lot => lot.lot || lot.expiry);
                 const effectiveUnitPurchase = item.multiplier > 1
                     ? Number((item.unitPurchasePrice / item.multiplier).toFixed(2))
                     : item.unitPurchasePrice;
@@ -8080,6 +9440,7 @@ Retorne EXCLUSIVAMENTE um JSON válido com a estrutura:
                         existing.masterQty = item.multiplier;
                         existing.unit = unit;
                         if (String(item.barcode || '').trim()) existing.barcode = String(item.barcode).trim();
+                        addLotQuantity(existing, incomingLots, 0);
                         if (effectiveUnitPurchase > 0) {
                             existing.purchasePrice = effectiveUnitPurchase;
                         }
@@ -8089,7 +9450,7 @@ Retorne EXCLUSIVAMENTE um JSON válido com a estrutura:
                 }
 
                 const newCode = nextSequenceCode++;
-                products.push({
+                const newProduct = {
                     code: newCode,
                     name: item.name,
                     category: item.category,
@@ -8099,8 +9460,11 @@ Retorne EXCLUSIVAMENTE um JSON válido com a estrutura:
                     profitPercent: 35,
                     unit,
                     barcode: String(item.barcode || '').trim(),
+                    lots: incomingLots,
                     image: null
-                });
+                };
+                setProductLots(newProduct, incomingLots);
+                products.push(newProduct);
                 createdCount++;
             });
 
