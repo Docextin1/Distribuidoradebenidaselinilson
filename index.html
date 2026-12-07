@@ -1312,9 +1312,8 @@
                         </button>
 
                         <!-- Badge quando já conectado -->
-                        <div id="nav-google-user-pill" class="hidden items-center gap-2 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl text-xs">
-                            <span id="nav-cloud-status-dot" class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" title="Sincronizado em tempo real"></span>
-                            <img id="nav-user-avatar" src="" alt="" class="w-5 h-5 rounded-full object-cover hidden">
+                        <div id="nav-google-user-pill" class="hidden items-center gap-2 bg-white border border-slate-200 px-3 py-1.5 rounded-xl text-xs">
+                            <img id="nav-user-avatar" src="" alt="" title="Sincronizado na nuvem" class="w-5 h-5 rounded-full object-cover ring-2 ring-emerald-500 ring-offset-1 hidden">
                             <span id="nav-user-name" class="font-extrabold text-emerald-900 max-w-[115px] truncate">Conectado</span>
                             <button type="button" onclick="signOutGoogleCloud()" class="text-[11px] font-bold text-red-600 hover:underline ml-1" title="Desconectar conta Google">
                                 Sair
@@ -5200,27 +5199,25 @@
         }
 
         function setCloudSyncStatus(status) {
-            const navDot = document.getElementById('nav-cloud-status-dot');
-            const navName = document.getElementById('nav-user-name');
-            const navPill = document.getElementById('nav-google-user-pill');
+            const navAvatar = document.getElementById('nav-user-avatar');
             const configBadge = document.getElementById('cloud-status-badge');
+            const isOffline = status === 'offline';
+
+            if (navAvatar) {
+                navAvatar.classList.toggle('ring-red-500', isOffline);
+                navAvatar.classList.toggle('ring-emerald-500', !isOffline);
+                navAvatar.title = isOffline
+                    ? 'Sem sincronização com a nuvem'
+                    : status === 'syncing' ? 'Sincronizando com a nuvem' : 'Sincronizado na nuvem';
+            }
 
             if (status === 'syncing') {
-                if (navDot) navDot.className = 'w-2 h-2 rounded-full bg-amber-500 animate-pulse';
-                if (navName) navName.textContent = 'Sincronizando...';
-                if (navPill) navPill.className = 'items-center gap-2 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-xl text-xs';
                 if (configBadge) configBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-amber-100 text-amber-800';
                 if (configBadge) configBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-amber-500 animate-pulse"></span> Sincronizando...';
             } else if (status === 'offline') {
-                if (navDot) navDot.className = 'w-2 h-2 rounded-full bg-orange-500';
-                if (navName) navName.textContent = 'Salvo no Aparelho';
-                if (navPill) navPill.className = 'items-center gap-2 bg-orange-50 border border-orange-200 px-3 py-1.5 rounded-xl text-xs';
                 if (configBadge) configBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-orange-100 text-orange-800';
                 if (configBadge) configBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-orange-500"></span> Salvo no Aparelho • Aguardando Internet';
             } else {
-                if (navDot) navDot.className = 'w-2 h-2 rounded-full bg-emerald-500 animate-pulse';
-                if (navName) navName.textContent = 'Nuvem Sincronizada';
-                if (navPill) navPill.className = 'items-center gap-2 bg-emerald-50 border border-emerald-200 px-3 py-1.5 rounded-xl text-xs';
                 if (configBadge) configBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-100 text-emerald-800';
                 if (configBadge) configBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Nuvem Sincronizada';
             }
