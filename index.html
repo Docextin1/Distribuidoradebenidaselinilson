@@ -3260,7 +3260,6 @@
         let editingClientId = null;
 
         let orderHistory = [];
-        let deletedOrderIds = [];
         let cart = [];
 
         // =========================================================================
@@ -4109,54 +4108,6 @@
             return match ? Number(match[1]) : null;
         }
 
-        function mergeDeletedOrderIds(...idLists) {
-            const ids = new Set();
-            idLists.forEach(list => {
-                if (!Array.isArray(list)) return;
-                list.forEach(id => {
-                    if (id !== undefined && id !== null) ids.add(String(id));
-                });
-            });
-            return [...ids];
-        }
-
-        function filterDeletedOrders(orders, deletedIds) {
-            const deleted = new Set((deletedIds || []).map(String));
-            return (orders || []).filter(order => {
-                const id = order && (order.id ?? order.orderNumber);
-                return id === undefined || id === null || !deleted.has(String(id));
-            });
-        }
-
-        function getOrderIdHandlerArgument(orderId) {
-            return JSON.stringify(orderId)
-                .replace(/&/g, '&amp;')
-                .replace(/"/g, '&quot;')
-                .replace(/</g, '&lt;')
-                .replace(/>/g, '&gt;');
-        }
-
-        function mergeOrderHistories(...histories) {
-            const records = new Map();
-            const unkeyed = [];
-            histories.forEach(history => {
-                if (!Array.isArray(history)) return;
-                history.forEach(order => {
-                    if (!order || typeof order !== 'object') return;
-                    const key = getCloudRecordKey('orderHistory', order);
-                    if (!key) {
-                        unkeyed.push(order);
-                        return;
-                    }
-                    const previous = records.get(key);
-                    if (!previous || (Number(order.updatedAtMs) || 0) >= (Number(previous.updatedAtMs) || 0)) {
-                        records.set(key, order);
-                    }
-                });
-            });
-            return [...records.values(), ...unkeyed];
-        }
-
         function getCloudRecordKey(type, record) {
             const id = type === 'products'
                 ? record.code
@@ -4195,14 +4146,6 @@
             const latestTimestamp = documents.reduce((latest, doc) =>
                 Math.max(latest, Number(doc.data.updatedAtMs) || 0), 0);
             ['products', 'clients', 'orderHistory'].forEach(type => {
-                if (type === 'orderHistory') {
-                    combined[type] = mergeOrderHistories(
-                        ...documents.map(({ volume, data }) => (Array.isArray(data[type]) ? data[type] : [])
-                            .filter(record => record && typeof record === 'object')
-                            .map(record => ({ ...record, _vol: Number(record._vol) || volume })))
-                    );
-                    return;
-                }
                 const records = new Map();
                 const unkeyed = [];
                 documents.forEach(({ volume, data }) => {
@@ -4217,9 +4160,6 @@
                 });
                 combined[type] = [...records.values(), ...unkeyed];
             });
-            combined.deletedOrderIds = mergeDeletedOrderIds(
-                ...documents.map(({ data }) => data.deletedOrderIds)
-            );
             combined.updatedAtMs = latestTimestamp || Number(combined.updatedAtMs) || 0;
             return combined;
         }
@@ -4771,7 +4711,6 @@
                 nextSequenceCode,
                 nextOrderNumber,
                 totalSalesToday,
-                deletedOrderIds,
                 brandVisualState,
                 businessProfile,
                 bannerThemeState,
@@ -4808,10 +4747,6 @@
                         'nextOrderNumber', 'totalSalesToday', 'brandVisualState',
                         'businessProfile', 'bannerThemeState', 'tabVisibility'
                     ].forEach(key => { document[key] = payload[key]; });
-                    document.deletedOrderIds = mergeDeletedOrderIds(
-                        document.deletedOrderIds,
-                        payload.deletedOrderIds
-                    );
                 }
                 document.products = [];
                 document.clients = [];
@@ -4947,18 +4882,6 @@
                 const remote = combineCloudVolumeSnapshots([...volumeDocuments.values()]);
                 if (!remote || (remote.updatedAtMs && remote.updatedAtMs <= lastCloudSyncTimestamp)) return;
 
-                const remoteOrders = new Map((remote.orderHistory || []).map(order => [
-                    getCloudRecordKey('orderHistory', order),
-                    order
-                ]));
-                const remoteDeletedOrderIds = new Set((remote.deletedOrderIds || []).map(String));
-                const hasUnpublishedOrderChanges = orderHistory.some(order => {
-                    const remoteOrder = remoteOrders.get(getCloudRecordKey('orderHistory', order));
-                    return !remoteOrder || (
-                        (Number(order.updatedAtMs) || 0) > (Number(remoteOrder.updatedAtMs) || 0)
-                    );
-                }) || deletedOrderIds.some(id => !remoteDeletedOrderIds.has(String(id)));
-
                 isApplyingRemoteSnapshot = true;
                 try {
                     lastCloudSyncTimestamp = remote.updatedAtMs || Date.now();
@@ -4971,7 +4894,6 @@
                 } finally {
                     isApplyingRemoteSnapshot = false;
                 }
-                if (hasUnpublishedOrderChanges) pushStateToCloud(true);
             };
 
             const watchVolume = volume => {
@@ -5062,91 +4984,19 @@
                     setCloudSyncStatus('syncing');
                     const db = firebase.firestore();
                     const collectionRef = getUserCloudCollectionRef(db, effectiveUid);
-                    const result = await db.runTransaction(async transaction => {
-                        const baseRef = collectionRef.doc(CLOUD_DOC_ID);
-                        const baseSnapshot = await transaction.get(baseRef);
-                        const existingDocuments = [];
-                        if (baseSnapshot.exists) {
-                            const baseData = baseSnapshot.data() || {};
-                            existingDocuments.push({ id: CLOUD_DOC_ID, data: baseData });
-                            const declaredCount = Math.max(
-                                1,
-                                Number(baseData.volumeCount) || Number(baseData.expectedVolumeCount) || 1
-                            );
-                            const volumeSnapshots = await Promise.all(
-                                Array.from({ length: declaredCount - 1 }, (_, index) =>
-                                    transaction.get(collectionRef.doc(`volume_${index + 2}`))
-                                )
-                            );
-                            volumeSnapshots.forEach((snapshot, index) => {
-                                if (snapshot.exists) {
-                                    existingDocuments.push({
-                                        id: `volume_${index + 2}`,
-                                        data: snapshot.data() || {}
-                                    });
-                                }
-                            });
-                            for (let volume = declaredCount + 1; ; volume += 1) {
-                                const snapshot = await transaction.get(collectionRef.doc(`volume_${volume}`));
-                                if (!snapshot.exists) break;
-                                existingDocuments.push({
-                                    id: `volume_${volume}`,
-                                    data: snapshot.data() || {}
-                                });
-                            }
-                        }
-
-                        const remote = combineCloudVolumeSnapshots(existingDocuments);
-                        const mergedDeletedOrderIds = mergeDeletedOrderIds(
-                            remote && remote.deletedOrderIds,
-                            payload.deletedOrderIds
-                        );
-                        const mergedOrderHistory = filterDeletedOrders(
-                            mergeOrderHistories(remote && remote.orderHistory, payload.orderHistory),
-                            mergedDeletedOrderIds
-                        );
-                        const highestOrderNumber = mergedOrderHistory.reduce(
-                            (highest, order) => Math.max(highest, Number(order.orderNumber) || 0),
-                            1000
-                        );
-                        const mergedPayload = {
-                            ...payload,
-                            deletedOrderIds: mergedDeletedOrderIds,
-                            orderHistory: mergedOrderHistory,
-                            totalSalesToday: mergedOrderHistory
-                                .filter(order => order.status === 'paid')
-                                .reduce((total, order) => total + (Number(order.total) || 0), 0),
-                            nextOrderNumber: Math.max(
-                                Number(payload.nextOrderNumber) || 1001,
-                                Number(remote && remote.nextOrderNumber) || 1001,
-                                highestOrderNumber + 1
-                            )
-                        };
-                        const { volumes, timestamp } = buildCloudVolumeWrites(mergedPayload, existingDocuments);
-                        volumes.forEach((document, volume) => {
+                    const existingDocuments = await getExistingCloudVolumeDocuments(collectionRef);
+                    const { volumes, timestamp } = buildCloudVolumeWrites(payload, existingDocuments);
+                    lastCloudSyncTimestamp = timestamp;
+                    const writes = [...volumes.entries()];
+                    for (let offset = 0; offset < writes.length; offset += 5) {
+                        const batch = db.batch();
+                        writes.slice(offset, offset + 400).forEach(([volume, document]) => {
                             const docId = volume === 1 ? CLOUD_DOC_ID : `volume_${volume}`;
-                            transaction.set(collectionRef.doc(docId), document);
+                            batch.set(collectionRef.doc(docId), document);
                         });
-                        return { timestamp, mergedPayload };
-                    });
-                    lastCloudSyncTimestamp = result.timestamp;
-                    nextOrderNumber = Math.max(nextOrderNumber, result.mergedPayload.nextOrderNumber);
-                    deletedOrderIds = mergeDeletedOrderIds(
-                        deletedOrderIds,
-                        result.mergedPayload.deletedOrderIds
-                    );
-                    orderHistory = filterDeletedOrders(
-                        mergeOrderHistories(orderHistory, result.mergedPayload.orderHistory),
-                        deletedOrderIds
-                    );
-                    sanitizeAndNormalizeOrders();
-                    recalcTotalSalesFromPaidOrders();
-                    const synchronizedState = buildCurrentStatePayload();
-                    updateCloudRecordSignatures(synchronizedState);
-                    putLocalState(synchronizedState).catch(err => {
-                        console.warn('Falha ao atualizar estado sincronizado no IndexedDB:', err);
-                    });
-                    refreshAllViewsAfterSync();
+                        await batch.commit();
+                    }
+                    updateCloudRecordSignatures(payload);
                     setCloudSyncStatus('synced');
                     if (effectiveUid === firebaseUser.uid) {
                         registerUserProfileInCloudIndex(firebaseUser);
@@ -5515,17 +5365,10 @@
             if (Array.isArray(parsed.clients)) {
                 clients = parsed.clients;
             }
-            if (Array.isArray(parsed.deletedOrderIds)) {
-                deletedOrderIds = mergeDeletedOrderIds(deletedOrderIds, parsed.deletedOrderIds);
-            }
             if (Array.isArray(parsed.orderHistory)) {
-                orderHistory = filterDeletedOrders(
-                    mergeOrderHistories(orderHistory, parsed.orderHistory),
-                    deletedOrderIds
-                );
+                orderHistory = parsed.orderHistory;
                 sanitizeAndNormalizeOrders();
             }
-            orderHistory = filterDeletedOrders(orderHistory, deletedOrderIds);
             recalcTotalSalesFromPaidOrders();
         }
 
@@ -6508,14 +6351,11 @@
             const dateStr = now.toLocaleDateString('pt-BR') + ' ' + now.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
             const isoDateStr = getTodayIsoDate();
 
-            const createdOrderId = window.crypto && typeof window.crypto.randomUUID === 'function'
-                ? window.crypto.randomUUID()
-                : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+            const createdOrderId = Date.now();
             const createdOrderNum = nextOrderNumber++;
 
             const orderRecord = {
                 id: createdOrderId,
-                updatedAtMs: Date.now(),
                 orderNumber: createdOrderNum,
                 date: dateStr,
                 isoDate: isoDateStr,
@@ -6555,7 +6395,7 @@
         // MODAL DE COMPROVANTE / CUPOM (IMPRIMIR, PDF & WHATSAPP IMAGEM PNG)
         // =========================================================================
         function openReceiptModal(orderId) {
-            const order = orderHistory.find(o => String(o.id) === String(orderId));
+            const order = orderHistory.find(o => o.id === orderId);
             if (!order) return;
 
             currentReceiptOrderId = orderId;
@@ -6657,7 +6497,7 @@
             const orderId = currentReceiptOrderId;
             if (orderId === null) return;
 
-            const order = orderHistory.find(o => String(o.id) === String(orderId));
+            const order = orderHistory.find(o => o.id === orderId);
             if (!order || order.status !== 'pending') return;
 
             const confirmPaymentBtn = document.getElementById('receipt-confirm-payment-btn');
@@ -6704,7 +6544,7 @@
         }
 
         async function exportReceiptImageWhatsApp() {
-            const order = orderHistory.find(o => String(o.id) === String(currentReceiptOrderId));
+            const order = orderHistory.find(o => o.id === currentReceiptOrderId);
             const targetEl = document.getElementById('receipt-printable-area');
             const btnLabel = document.getElementById('receipt-whatsapp-btn-label');
             const button = document.getElementById('receipt-whatsapp-img-btn');
@@ -6972,8 +6812,7 @@
             }
 
             list.innerHTML = filtered.map(order => {
-                const orderIdArgument = getOrderIdHandlerArgument(order.id);
-                const isSelected = String(selectedHistoryOrderId) === String(order.id);
+                const isSelected = selectedHistoryOrderId === order.id;
 
                 let statusBadge = '';
                 if (order.status === 'pending') {
@@ -7050,7 +6889,7 @@
                 ` : '';
 
                 return `
-                    <div data-history-order-id="${order.id}" onclick="selectHistoryOrder(${orderIdArgument})" class="cursor-pointer bg-white rounded-2xl p-4 sm:p-5 border transition-all ${isSelected ? 'border-[#073442] ring-2 ring-[#073442]/15 shadow-md' : 'border-slate-200/80 hover:border-slate-300 shadow-sm'}">
+                    <div data-history-order-id="${order.id}" onclick="selectHistoryOrder(${order.id})" class="cursor-pointer bg-white rounded-2xl p-4 sm:p-5 border transition-all ${isSelected ? 'border-[#073442] ring-2 ring-[#073442]/15 shadow-md' : 'border-slate-200/80 hover:border-slate-300 shadow-sm'}">
                         <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
                             <div class="space-y-1.5 flex-1">
                                 <div class="flex flex-wrap items-center gap-2.5">
@@ -7084,24 +6923,24 @@
                                     <span class="text-lg font-black ${order.status === 'cancelled' ? 'line-through text-slate-400' : 'text-slate-900'}">${formatCurrency(order.total)}</span>
                                 </div>
 
-                                <button type="button" onclick="event.stopPropagation(); openReceiptModal(${orderIdArgument})" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-xl transition flex items-center gap-1.5" title="Emitir / Imprimir Comprovante">
+                                <button type="button" onclick="event.stopPropagation(); openReceiptModal(${order.id})" class="px-3.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold rounded-xl transition flex items-center gap-1.5" title="Emitir / Imprimir Comprovante">
                                     <i data-lucide="printer" class="w-4 h-4 text-[#073442]"></i>
                                     Comprovante
                                 </button>
 
                                 ${order.status === 'pending' ? `
-                                    <button type="button" onclick="event.stopPropagation(); confirmOrderPayment(${orderIdArgument})" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold rounded-xl shadow-sm transition flex items-center gap-1.5">
+                                    <button type="button" onclick="event.stopPropagation(); confirmOrderPayment(${order.id})" class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-extrabold rounded-xl shadow-sm transition flex items-center gap-1.5">
                                         <i data-lucide="check-circle" class="w-4 h-4"></i>
                                         Confirmar Pago
                                     </button>
-                                    <button type="button" onclick="event.stopPropagation(); cancelPendingOrder(${orderIdArgument})" class="px-3.5 py-2 bg-red-50 hover:bg-red-600 text-red-600 hover:text-white border border-red-200 text-xs font-bold rounded-xl transition flex items-center gap-1.5">
+                                    <button type="button" onclick="event.stopPropagation(); cancelPendingOrder(${order.id})" class="px-3.5 py-2 bg-red-50 hover:bg-red-600 text-red-600 hover:text-white border border-red-200 text-xs font-bold rounded-xl transition flex items-center gap-1.5">
                                         <i data-lucide="x-circle" class="w-4 h-4"></i>
                                         Cancelar Pedido
                                     </button>
                                 ` : ''}
 
                                 ${order.status === 'paid' ? `
-                                    <button type="button" onclick="event.stopPropagation(); cancelPendingOrder(${orderIdArgument})" class="px-3.5 py-2 bg-red-50 hover:bg-red-600 text-red-600 hover:text-white border border-red-200 text-xs font-bold rounded-xl transition flex items-center gap-1.5" title="Cancela a venda paga, devolve itens ao estoque e estorna o faturamento">
+                                    <button type="button" onclick="event.stopPropagation(); cancelPendingOrder(${order.id})" class="px-3.5 py-2 bg-red-50 hover:bg-red-600 text-red-600 hover:text-white border border-red-200 text-xs font-bold rounded-xl transition flex items-center gap-1.5" title="Cancela a venda paga, devolve itens ao estoque e estorna o faturamento">
                                         <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
                                         Cancelar / Estornar
                                     </button>
@@ -7116,16 +6955,15 @@
         }
 
         function selectHistoryOrder(id) {
-            selectedHistoryOrderId = String(selectedHistoryOrderId) === String(id) ? null : id;
+            selectedHistoryOrderId = (selectedHistoryOrderId === id) ? null : id;
             renderHistorico();
         }
 
         function confirmOrderPayment(id) {
-            const order = orderHistory.find(o => String(o.id) === String(id));
+            const order = orderHistory.find(o => o.id === id);
             if (!order || order.status !== 'pending') return;
 
             order.status = 'paid';
-            order.updatedAtMs = Date.now();
             recalcTotalSalesFromPaidOrders();
             updateNavStats();
             renderHistorico();
@@ -7134,7 +6972,7 @@
         }
 
         function cancelPendingOrder(id) {
-            const order = orderHistory.find(o => String(o.id) === String(id));
+            const order = orderHistory.find(o => o.id === id);
             if (!order || order.status === 'cancelled') return;
 
             const wasPaid = order.status === 'paid';
@@ -7159,9 +6997,8 @@
                                 : prod.qty + unitsToReturn;
                         }
                     });
-                    deletedOrderIds = mergeDeletedOrderIds(deletedOrderIds, [id]);
-                    orderHistory = orderHistory.filter(o => String(o.id) !== String(id));
-                    if (String(selectedHistoryOrderId) === String(id)) selectedHistoryOrderId = null;
+                    orderHistory = orderHistory.filter(o => o.id !== id);
+                    if (selectedHistoryOrderId === id) selectedHistoryOrderId = null;
                     recalcTotalSalesFromPaidOrders();
                     updateNavStats();
                     renderHistorico();
