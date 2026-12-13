@@ -2396,9 +2396,17 @@
                         </div>
                     </div>
                     <div class="flex flex-wrap items-center gap-2">
+                        <label class="flex items-center gap-2 px-3 py-2 bg-white border border-slate-200 rounded-xl cursor-pointer">
+                            <input id="cloud-auto-sync-toggle" type="checkbox" onchange="toggleCloudAutoSync(this.checked)" class="w-4 h-4 accent-[#073442]">
+                            <span class="text-[11px] font-bold text-slate-700">Sincronização automática</span>
+                        </label>
                         <button type="button" onclick="forcePushLocalToCloud()" class="px-3.5 py-2 bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 font-bold text-[11px] rounded-xl transition flex items-center gap-1.5" title="Envia os dados deste aparelho para sobrescrever a nuvem">
                             <i data-lucide="upload-cloud" class="w-3.5 h-3.5"></i>
                             Enviar Dados Locais p/ Nuvem
+                        </button>
+                        <button type="button" onclick="confirmDownloadCloudToLocal()" class="px-3.5 py-2 bg-[#073442] hover:bg-[#0b4659] text-white border border-[#073442] font-bold text-[11px] rounded-xl transition flex items-center gap-1.5" title="Baixa os dados da nuvem e substitui os dados locais deste aparelho">
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                            Baixar Dados da Nuvem
                         </button>
                     </div>
                 </div>
@@ -2628,6 +2636,10 @@
                     <button type="button" id="admin-settings-tab-layout" data-settings-view="layout" onclick="switchAdminSettingsTab('layout')" aria-pressed="false" class="flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition bg-white text-slate-700 border border-slate-200 hover:bg-slate-50">
                         <i data-lucide="palette" class="w-4 h-4"></i>
                         Layout
+                    </button>
+                    <button type="button" id="admin-settings-tab-log" data-settings-view="log" onclick="switchAdminSettingsTab('log')" aria-pressed="false" class="hidden flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition bg-white text-slate-700 border border-slate-200 hover:bg-slate-50">
+                        <i data-lucide="archive" class="w-4 h-4"></i>
+                        Log do Sistema
                     </button>
                 </div>
 
@@ -3128,6 +3140,29 @@
                         </div>
                     </div>
                 </div>
+                <div id="master-system-log-panel" class="hidden bg-white p-5 sm:p-6 rounded-2xl shadow-sm border border-slate-200/80 space-y-5">
+                    <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-100">
+                        <div class="flex items-start gap-3">
+                            <div class="p-2.5 bg-sky-50 text-sky-700 rounded-xl">
+                                <i data-lucide="archive" class="w-6 h-6"></i>
+                            </div>
+                            <div>
+                                <h3 class="font-bold text-slate-900 text-base">Log do Sistema & Backups por Usuário</h3>
+                                <p id="master-backup-status" class="text-xs text-slate-500 mt-0.5">Backups automáticos a cada 6 horas.</p>
+                            </div>
+                        </div>
+                        <button type="button" onclick="runMasterUserBackups(true)" class="px-4 py-2.5 bg-[#073442] hover:bg-[#0b4659] text-white text-xs font-bold rounded-xl transition flex items-center gap-2 self-start sm:self-center">
+                            <i data-lucide="refresh-cw" class="w-4 h-4"></i>
+                            Gerar Agora
+                        </button>
+                    </div>
+                    <div id="master-backup-user-tabs" class="flex gap-2 overflow-x-auto pb-1">
+                        <!-- Sub-abas dos usuários -->
+                    </div>
+                    <div id="master-backup-list" class="space-y-2">
+                        <!-- Backups do usuário selecionado -->
+                    </div>
+                </div>
             </div>
         </section>
 
@@ -3204,6 +3239,9 @@
         let pwaDeferredPrompt = null;
         let cloudLoadIncomplete = false;
         let localStateDbPromise = null;
+        let deletedOrderIds = [];
+        const CLOUD_AUTO_SYNC_STORAGE_KEY = 'elinilson_cloud_auto_sync_v1';
+        let cloudAutoSyncEnabled = localStorage.getItem(CLOUD_AUTO_SYNC_STORAGE_KEY) !== 'false';
         const CLOUD_USERS_ROOT = "usuarios";
         const CLOUD_PROFILES_INDEX = "perfis_cadastrados";
         const CLOUD_COLLECTION = "distribuidora_elinilson";
@@ -3212,6 +3250,14 @@
         const CLOUD_VOLUME_MAX_BYTES = 850 * 1024;
         const LOCAL_DB_NAME = 'VipVendasLocalDB';
         const LOCAL_DB_STORE = 'app_state';
+        const MASTER_BACKUP_DB_NAME = 'VipVendasMasterBackupDB';
+        const MASTER_BACKUP_STORE = 'user_backups';
+        const MASTER_BACKUP_INTERVAL_MS = 6 * 60 * 60 * 1000;
+        const MASTER_BACKUP_LAST_RUN_KEY = 'elinilson_master_backup_last_run_v1';
+        let masterBackupDbPromise = null;
+        let masterBackupTimer = null;
+        let masterUserProfiles = [];
+        let activeMasterBackupUid = null;
 
         // Identidade Visual & Multi-Ramo (Personalizável via Configuração)
         let brandVisualState = {
@@ -4108,6 +4154,46 @@
             return match ? Number(match[1]) : null;
         }
 
+        function mergeDeletedOrderIds(...idLists) {
+            const ids = new Set();
+            idLists.forEach(list => {
+                if (!Array.isArray(list)) return;
+                list.forEach(id => {
+                    if (id !== undefined && id !== null) ids.add(String(id));
+                });
+            });
+            return [...ids];
+        }
+
+        function filterDeletedOrders(orders, deletedIds) {
+            const deleted = new Set((deletedIds || []).map(String));
+            return (orders || []).filter(order => {
+                const id = order && (order.id ?? order.orderNumber);
+                return id === undefined || id === null || !deleted.has(String(id));
+            });
+        }
+
+        function mergeOrderHistories(...histories) {
+            const records = new Map();
+            const unkeyed = [];
+            histories.forEach(history => {
+                if (!Array.isArray(history)) return;
+                history.forEach(order => {
+                    if (!order || typeof order !== 'object') return;
+                    const key = getCloudRecordKey('orderHistory', order);
+                    if (!key) {
+                        unkeyed.push(order);
+                        return;
+                    }
+                    const previous = records.get(key);
+                    if (!previous || (Number(order.updatedAtMs) || 0) >= (Number(previous.updatedAtMs) || 0)) {
+                        records.set(key, order);
+                    }
+                });
+            });
+            return [...records.values(), ...unkeyed];
+        }
+
         function getCloudRecordKey(type, record) {
             const id = type === 'products'
                 ? record.code
@@ -4146,6 +4232,14 @@
             const latestTimestamp = documents.reduce((latest, doc) =>
                 Math.max(latest, Number(doc.data.updatedAtMs) || 0), 0);
             ['products', 'clients', 'orderHistory'].forEach(type => {
+                if (type === 'orderHistory') {
+                    combined[type] = mergeOrderHistories(
+                        ...documents.map(({ volume, data }) => (Array.isArray(data[type]) ? data[type] : [])
+                            .filter(record => record && typeof record === 'object')
+                            .map(record => ({ ...record, _vol: Number(record._vol) || volume })))
+                    );
+                    return;
+                }
                 const records = new Map();
                 const unkeyed = [];
                 documents.forEach(({ volume, data }) => {
@@ -4160,6 +4254,9 @@
                 });
                 combined[type] = [...records.values(), ...unkeyed];
             });
+            combined.deletedOrderIds = mergeDeletedOrderIds(
+                ...documents.map(({ data }) => data.deletedOrderIds)
+            );
             combined.updatedAtMs = latestTimestamp || Number(combined.updatedAtMs) || 0;
             return combined;
         }
@@ -4251,6 +4348,8 @@
                 }
 
                 profiles.sort((a, b) => (b.lastSeenMs || 0) - (a.lastSeenMs || 0));
+                masterUserProfiles = profiles;
+                if (!activeMasterBackupUid && profiles.length) activeMasterBackupUid = profiles[0].uid;
 
                 if (countLabel) countLabel.textContent = `${profiles.length} conta(s) encontrada(s)`;
                 if (!listEl) return;
@@ -4419,6 +4518,246 @@
             });
         }
 
+        function escapeMasterBackupText(value) {
+            return String(value ?? '').replace(/[&<>"']/g, char => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#039;'
+            })[char]);
+        }
+
+        function stopMasterBackupSchedule() {
+            if (masterBackupTimer) {
+                clearInterval(masterBackupTimer);
+                masterBackupTimer = null;
+            }
+        }
+
+        function startMasterBackupSchedule() {
+            if (adminRole !== 'master') return;
+            stopMasterBackupSchedule();
+            fetchRegisteredFirebaseUsers();
+            masterBackupTimer = setInterval(() => {
+                runMasterUserBackups(false);
+            }, MASTER_BACKUP_INTERVAL_MS);
+
+            let lastRun = 0;
+            try {
+                lastRun = Number(localStorage.getItem(MASTER_BACKUP_LAST_RUN_KEY)) || 0;
+            } catch (err) {}
+            if (!lastRun || Date.now() - lastRun >= MASTER_BACKUP_INTERVAL_MS) {
+                runMasterUserBackups(false);
+            } else {
+                updateMasterBackupStatus(lastRun);
+            }
+        }
+
+        function updateMasterBackupStatus(lastRunMs = null) {
+            const statusEl = document.getElementById('master-backup-status');
+            if (!statusEl) return;
+            let lastRun = lastRunMs;
+            if (!lastRun) {
+                try { lastRun = Number(localStorage.getItem(MASTER_BACKUP_LAST_RUN_KEY)) || 0; } catch (err) {}
+            }
+            const nextRun = lastRun ? new Date(lastRun + MASTER_BACKUP_INTERVAL_MS) : null;
+            statusEl.textContent = lastRun
+                ? `Último backup automático: ${new Date(lastRun).toLocaleString('pt-BR')}. Próximo: ${nextRun.toLocaleString('pt-BR')}.`
+                : 'Backups automáticos a cada 6 horas.';
+        }
+
+        async function loadMasterBackupProfiles() {
+            if (!firebaseReady || !firebaseUser || !window.firebase || !firebase.firestore) return [];
+            try {
+                const db = firebase.firestore();
+                const snap = await db.collection(CLOUD_PROFILES_INDEX).get();
+                const profiles = [];
+                snap.forEach(doc => {
+                    const profile = doc.data();
+                    if (profile && profile.uid) profiles.push(profile);
+                });
+                if (!profiles.some(profile => profile.uid === firebaseUser.uid)) {
+                    profiles.unshift({
+                        uid: firebaseUser.uid,
+                        displayName: firebaseUser.displayName || 'Minha Conta Google',
+                        email: firebaseUser.email || '',
+                        photoURL: firebaseUser.photoURL || ''
+                    });
+                }
+                profiles.sort((a, b) => (b.lastSeenMs || 0) - (a.lastSeenMs || 0));
+                masterUserProfiles = profiles;
+                if (!activeMasterBackupUid && profiles.length) activeMasterBackupUid = profiles[0].uid;
+                return profiles;
+            } catch (err) {
+                console.warn('Falha ao carregar usuários para backup Master:', err);
+                return masterUserProfiles;
+            }
+        }
+
+        async function runMasterUserBackups(manual = false) {
+            if (adminRole !== 'master') return;
+            if (!firebaseReady || !firebaseUser || !window.firebase || !firebase.firestore) {
+                showToast('Conecte sua conta Google para gerar backups dos usuários.', 'info');
+                return;
+            }
+
+            const statusEl = document.getElementById('master-backup-status');
+            if (statusEl) statusEl.textContent = 'Gerando backups dos usuários...';
+            const profiles = await loadMasterBackupProfiles();
+            if (!profiles.length) {
+                if (statusEl) statusEl.textContent = 'Nenhum usuário encontrado para backup.';
+                if (manual) showToast('Nenhum usuário encontrado para backup.', 'info');
+                return;
+            }
+
+            const db = firebase.firestore();
+            let createdCount = 0;
+            for (const profile of profiles) {
+                try {
+                    const collectionRef = getUserCloudCollectionRef(db, profile.uid);
+                    const documents = await getExistingCloudVolumeDocuments(collectionRef);
+                    const state = combineCloudVolumeSnapshots(documents);
+                    if (!state) continue;
+                    const createdAtMs = Date.now();
+                    await putMasterUserBackup({
+                        id: `${profile.uid}_${createdAtMs}_${Math.random().toString(36).slice(2, 8)}`,
+                        uid: profile.uid,
+                        displayName: profile.displayName || 'Usuário Google',
+                        email: profile.email || '',
+                        photoURL: profile.photoURL || '',
+                        createdAtMs,
+                        createdAtIso: new Date(createdAtMs).toISOString(),
+                        backupFormat: 'vip-vendas-system-backup-v1',
+                        source: 'master-read-only',
+                        data: state
+                    });
+                    createdCount += 1;
+                } catch (err) {
+                    console.warn(`Falha ao gerar backup do UID ${profile.uid}:`, err);
+                }
+            }
+
+            try {
+                localStorage.setItem(MASTER_BACKUP_LAST_RUN_KEY, String(Date.now()));
+            } catch (err) {}
+            updateMasterBackupStatus(Date.now());
+            await refreshMasterBackupUI();
+            if (manual) {
+                showToast(createdCount
+                    ? `${createdCount} backup(s) gerado(s) sem alterar os dados dos usuários.`
+                    : 'Nenhum dado na nuvem foi encontrado para gerar backup.', createdCount ? 'success' : 'info');
+            }
+        }
+
+        async function refreshMasterBackupUI() {
+            const tabsEl = document.getElementById('master-backup-user-tabs');
+            const listEl = document.getElementById('master-backup-list');
+            if (!tabsEl || !listEl) return;
+
+            const profiles = masterUserProfiles.length
+                ? masterUserProfiles
+                : await loadMasterBackupProfiles();
+            if (!profiles.length) {
+                tabsEl.innerHTML = '<p class="text-xs text-slate-500">Nenhum usuário cadastrado.</p>';
+                listEl.innerHTML = '';
+                return;
+            }
+            if (!activeMasterBackupUid || !profiles.some(profile => profile.uid === activeMasterBackupUid)) {
+                activeMasterBackupUid = profiles[0].uid;
+            }
+
+            tabsEl.innerHTML = profiles.map(profile => {
+                const active = profile.uid === activeMasterBackupUid;
+                return `
+                    <button type="button" onclick="selectMasterBackupUser('${escapeMasterBackupText(profile.uid)}')" class="shrink-0 px-3 py-2 rounded-xl border text-left transition ${active ? 'bg-[#073442] text-white border-[#073442]' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'}">
+                        <span class="block text-[11px] font-extrabold truncate max-w-36">${escapeMasterBackupText(profile.displayName || 'Usuário')}</span>
+                        <span class="block text-[9px] opacity-75 truncate max-w-36">${escapeMasterBackupText(profile.email || profile.uid)}</span>
+                    </button>
+                `;
+            }).join('');
+
+            let backups = [];
+            try {
+                backups = await getMasterUserBackups(activeMasterBackupUid);
+            } catch (err) {
+                console.warn('Falha ao listar backups:', err);
+            }
+
+            if (!backups.length) {
+                listEl.innerHTML = '<p class="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-xl p-4">Nenhum backup salvo para este usuário.</p>';
+                return;
+            }
+
+            listEl.innerHTML = backups.map(backup => `
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-3.5 bg-slate-50 border border-slate-200 rounded-xl">
+                    <div>
+                        <p class="text-xs font-extrabold text-slate-900">${escapeMasterBackupText(backup.displayName || 'Usuário')}</p>
+                        <p class="text-[10px] text-slate-500">${new Date(backup.createdAtMs).toLocaleString('pt-BR')}</p>
+                        <p class="text-[9px] font-mono text-slate-400 mt-0.5">${escapeMasterBackupText(backup.id)}</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        <button type="button" onclick="downloadMasterUserBackup('${escapeMasterBackupText(backup.id)}')" class="px-3 py-2 bg-white border border-emerald-300 text-emerald-800 hover:bg-emerald-50 text-[11px] font-bold rounded-lg transition flex items-center gap-1.5">
+                            <i data-lucide="download" class="w-3.5 h-3.5"></i>
+                            Baixar JSON
+                        </button>
+                        <button type="button" onclick="confirmDeleteMasterUserBackup('${escapeMasterBackupText(backup.id)}')" class="px-3 py-2 bg-red-50 border border-red-200 text-red-600 hover:bg-red-600 hover:text-white text-[11px] font-bold rounded-lg transition flex items-center gap-1.5">
+                            <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                            Excluir
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+            if (window.lucide) lucide.createIcons();
+        }
+
+        function selectMasterBackupUser(uid) {
+            activeMasterBackupUid = uid;
+            refreshMasterBackupUI();
+        }
+
+        async function downloadMasterUserBackup(id) {
+            try {
+                const backups = await getMasterUserBackups();
+                const backup = backups.find(item => item.id === id);
+                if (!backup) {
+                    showToast('Backup não encontrado.', 'error');
+                    return;
+                }
+                const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                const dateSlug = new Date(backup.createdAtMs).toISOString().replace(/[:.]/g, '-');
+                link.href = url;
+                link.download = `backup-usuario-${backup.uid}-${dateSlug}.json`;
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+                showToast('Backup JSON baixado com sucesso.', 'success');
+            } catch (err) {
+                console.warn('Falha ao baixar backup:', err);
+                showToast('Não foi possível baixar o backup.', 'error');
+            }
+        }
+
+        function confirmDeleteMasterUserBackup(id) {
+            showConfirmModal(
+                'Excluir Backup',
+                'Este backup será excluído somente desta sessão/aviso do navegador Master. Os dados do usuário não serão alterados.',
+                async () => {
+                    try {
+                        await deleteMasterUserBackup(id);
+                        await refreshMasterBackupUI();
+                        showToast('Backup excluído desta sessão Master.', 'success');
+                    } catch (err) {
+                        console.warn('Falha ao excluir backup:', err);
+                        showToast('Não foi possível excluir o backup.', 'error');
+                    }
+                }
+            );
+        }
+
         function selectAndLoadUidFromList(uid) {
             const input = document.getElementById('moderator-target-uid-input');
             if (input) input.value = uid;
@@ -4522,6 +4861,8 @@
                 if (!firebaseReady && window.firebase) {
                     firebase.initializeApp(parsed);
                     initFirebaseCloudService();
+                    updateCloudAutoSyncUI();
+                    if (!cloudAutoSyncEnabled) setCloudSyncStatus('manual');
                 }
 
                 showToast('Configuração Firebase salva com sucesso! Já pode entrar com Google.', 'success');
@@ -4543,7 +4884,9 @@
                 const provider = new firebase.auth.GoogleAuthProvider();
                 provider.setCustomParameters({ prompt: 'select_account' });
                 await firebase.auth().signInWithPopup(provider);
-                showToast('Conta Google conectada! Sincronizando dados na nuvem...', 'success');
+                showToast(cloudAutoSyncEnabled
+                    ? 'Conta Google conectada! Sincronizando dados na nuvem...'
+                    : 'Conta Google conectada! Sincronização automática permanece desativada.', 'success');
             } catch (err) {
                 console.error('Erro no login Google:', err);
                 if (err && err.code === 'auth/popup-blocked') {
@@ -4632,6 +4975,7 @@
         }
 
         function updateCloudAuthUI() {
+            updateCloudAutoSyncUI();
             const navLoginBtn = document.getElementById('nav-google-login-btn');
             const navUserPill = document.getElementById('nav-google-user-pill');
             const navAvatar = document.getElementById('nav-user-avatar');
@@ -4711,6 +5055,7 @@
                 nextSequenceCode,
                 nextOrderNumber,
                 totalSalesToday,
+                deletedOrderIds,
                 brandVisualState,
                 businessProfile,
                 bannerThemeState,
@@ -4747,6 +5092,10 @@
                         'nextOrderNumber', 'totalSalesToday', 'brandVisualState',
                         'businessProfile', 'bannerThemeState', 'tabVisibility'
                     ].forEach(key => { document[key] = payload[key]; });
+                    document.deletedOrderIds = mergeDeletedOrderIds(
+                        document.deletedOrderIds,
+                        payload.deletedOrderIds
+                    );
                 }
                 document.products = [];
                 document.clients = [];
@@ -4828,6 +5177,10 @@
         function startCloudRealtimeSync(user) {
             if (!firebaseReady || !window.firebase || !firebase.firestore || !user) return;
             stopCloudRealtimeSync();
+            if (!cloudAutoSyncEnabled) {
+                setCloudSyncStatus('manual');
+                return;
+            }
             lastCloudRecordSignatures = new Map();
             lastCloudSyncTimestamp = 0;
 
@@ -4882,6 +5235,18 @@
                 const remote = combineCloudVolumeSnapshots([...volumeDocuments.values()]);
                 if (!remote || (remote.updatedAtMs && remote.updatedAtMs <= lastCloudSyncTimestamp)) return;
 
+                const remoteOrders = new Map((remote.orderHistory || []).map(order => [
+                    getCloudRecordKey('orderHistory', order),
+                    order
+                ]));
+                const remoteDeletedOrderIds = new Set((remote.deletedOrderIds || []).map(String));
+                const hasUnpublishedOrderChanges = orderHistory.some(order => {
+                    const remoteOrder = remoteOrders.get(getCloudRecordKey('orderHistory', order));
+                    return !remoteOrder || (
+                        (Number(order.updatedAtMs) || 0) > (Number(remoteOrder.updatedAtMs) || 0)
+                    );
+                }) || deletedOrderIds.some(id => !remoteDeletedOrderIds.has(String(id)));
+
                 isApplyingRemoteSnapshot = true;
                 try {
                     lastCloudSyncTimestamp = remote.updatedAtMs || Date.now();
@@ -4894,6 +5259,7 @@
                 } finally {
                     isApplyingRemoteSnapshot = false;
                 }
+                if (hasUnpublishedOrderChanges) pushStateToCloud(true);
             };
 
             const watchVolume = volume => {
@@ -4968,8 +5334,9 @@
             }
         }
 
-        async function pushStateToCloud(isSilent = true) {
+        async function pushStateToCloud(isSilent = true, manual = false) {
             if (!firebaseReady || !firebaseUser || !window.firebase || !firebase.firestore) return;
+            if (!cloudAutoSyncEnabled && !manual) return;
             if (isApplyingRemoteSnapshot) return;
             if (cloudLoadIncomplete) {
                 setCloudSyncStatus('syncing');
@@ -4980,23 +5347,84 @@
             if (!effectiveUid) return;
             const payload = buildCurrentStatePayload();
             cloudWriteQueue = cloudWriteQueue.then(async () => {
+                if (!cloudAutoSyncEnabled && !manual) return;
                 try {
                     setCloudSyncStatus('syncing');
                     const db = firebase.firestore();
                     const collectionRef = getUserCloudCollectionRef(db, effectiveUid);
-                    const existingDocuments = await getExistingCloudVolumeDocuments(collectionRef);
-                    const { volumes, timestamp } = buildCloudVolumeWrites(payload, existingDocuments);
-                    lastCloudSyncTimestamp = timestamp;
-                    const writes = [...volumes.entries()];
-                    for (let offset = 0; offset < writes.length; offset += 5) {
-                        const batch = db.batch();
-                        writes.slice(offset, offset + 400).forEach(([volume, document]) => {
+                    const result = await db.runTransaction(async transaction => {
+                        const baseSnapshot = await transaction.get(collectionRef.doc(CLOUD_DOC_ID));
+                        const existingDocuments = [];
+                        if (baseSnapshot.exists) {
+                            const baseData = baseSnapshot.data() || {};
+                            existingDocuments.push({ id: CLOUD_DOC_ID, data: baseData });
+                            const declaredCount = Math.max(
+                                1,
+                                Number(baseData.volumeCount) || Number(baseData.expectedVolumeCount) || 1
+                            );
+                            const volumeSnapshots = await Promise.all(
+                                Array.from({ length: declaredCount - 1 }, (_, index) =>
+                                    transaction.get(collectionRef.doc(`volume_${index + 2}`))
+                                )
+                            );
+                            volumeSnapshots.forEach((snapshot, index) => {
+                                if (snapshot.exists) {
+                                    existingDocuments.push({
+                                        id: `volume_${index + 2}`,
+                                        data: snapshot.data() || {}
+                                    });
+                                }
+                            });
+                        }
+
+                        const remote = combineCloudVolumeSnapshots(existingDocuments);
+                        const mergedDeletedOrderIds = mergeDeletedOrderIds(
+                            remote && remote.deletedOrderIds,
+                            payload.deletedOrderIds
+                        );
+                        const mergedOrderHistory = filterDeletedOrders(
+                            mergeOrderHistories(remote && remote.orderHistory, payload.orderHistory),
+                            mergedDeletedOrderIds
+                        );
+                        const highestOrderNumber = mergedOrderHistory.reduce(
+                            (highest, order) => Math.max(highest, Number(order.orderNumber) || 0),
+                            1000
+                        );
+                        const mergedPayload = {
+                            ...payload,
+                            deletedOrderIds: mergedDeletedOrderIds,
+                            orderHistory: mergedOrderHistory,
+                            totalSalesToday: mergedOrderHistory
+                                .filter(order => order.status === 'paid')
+                                .reduce((total, order) => total + (Number(order.total) || 0), 0),
+                            nextOrderNumber: Math.max(
+                                Number(payload.nextOrderNumber) || 1001,
+                                Number(remote && remote.nextOrderNumber) || 1001,
+                                highestOrderNumber + 1
+                            )
+                        };
+                        const { volumes, timestamp } = buildCloudVolumeWrites(mergedPayload, existingDocuments);
+                        volumes.forEach((document, volume) => {
                             const docId = volume === 1 ? CLOUD_DOC_ID : `volume_${volume}`;
-                            batch.set(collectionRef.doc(docId), document);
+                            transaction.set(collectionRef.doc(docId), document);
                         });
-                        await batch.commit();
-                    }
-                    updateCloudRecordSignatures(payload);
+                        return { timestamp, mergedPayload };
+                    });
+                    lastCloudSyncTimestamp = result.timestamp;
+                    nextOrderNumber = Math.max(nextOrderNumber, result.mergedPayload.nextOrderNumber);
+                    deletedOrderIds = mergeDeletedOrderIds(deletedOrderIds, result.mergedPayload.deletedOrderIds);
+                    orderHistory = filterDeletedOrders(
+                        mergeOrderHistories(orderHistory, result.mergedPayload.orderHistory),
+                        deletedOrderIds
+                    );
+                    sanitizeAndNormalizeOrders();
+                    recalcTotalSalesFromPaidOrders();
+                    const synchronizedState = buildCurrentStatePayload();
+                    updateCloudRecordSignatures(synchronizedState);
+                    putLocalState(synchronizedState).catch(err => {
+                        console.warn('Falha ao atualizar estado sincronizado no IndexedDB:', err);
+                    });
+                    refreshAllViewsAfterSync();
                     setCloudSyncStatus('synced');
                     if (effectiveUid === firebaseUser.uid) {
                         registerUserProfileInCloudIndex(firebaseUser);
@@ -5022,7 +5450,81 @@
                 showToast('Conecte sua conta Google primeiro.', 'info');
                 return;
             }
-            pushStateToCloud(false);
+            pushStateToCloud(false, true);
+        }
+
+        function updateCloudAutoSyncUI() {
+            const toggle = document.getElementById('cloud-auto-sync-toggle');
+            if (toggle) toggle.checked = cloudAutoSyncEnabled;
+        }
+
+        function toggleCloudAutoSync(enabled) {
+            cloudAutoSyncEnabled = Boolean(enabled);
+            try {
+                localStorage.setItem(CLOUD_AUTO_SYNC_STORAGE_KEY, cloudAutoSyncEnabled ? 'true' : 'false');
+            } catch (err) {
+                console.warn('Não foi possível salvar a preferência de sincronização:', err);
+            }
+
+            if (!cloudAutoSyncEnabled) {
+                stopCloudRealtimeSync();
+                setCloudSyncStatus('manual');
+                showToast('Sincronização automática desativada. Use os botões manualmente.', 'info');
+            } else {
+                setCloudSyncStatus('syncing');
+                if (firebaseUser) startCloudRealtimeSync(firebaseUser);
+                showToast('Sincronização automática ativada.', 'success');
+            }
+        }
+
+        function confirmDownloadCloudToLocal() {
+            if (!firebaseReady || !firebaseUser) {
+                showToast('Conecte sua conta Google primeiro.', 'info');
+                return;
+            }
+            showConfirmModal(
+                'Baixar Dados da Nuvem',
+                'Os dados da nuvem substituirão produtos, clientes e pedidos deste aparelho. Deseja continuar?',
+                () => downloadCloudToLocal()
+            );
+        }
+
+        async function downloadCloudToLocal() {
+            if (!firebaseReady || !firebaseUser || !window.firebase || !firebase.firestore) return;
+            const effectiveUid = getEffectiveCloudUid();
+            if (!effectiveUid) return;
+
+            try {
+                setCloudSyncStatus('syncing');
+                const db = firebase.firestore();
+                const collectionRef = getUserCloudCollectionRef(db, effectiveUid);
+                const documents = await getExistingCloudVolumeDocuments(collectionRef);
+                const remote = combineCloudVolumeSnapshots(documents);
+                if (!remote) {
+                    setCloudSyncStatus(cloudAutoSyncEnabled ? 'offline' : 'manual');
+                    showToast('Nenhum dado foi encontrado na nuvem.', 'info');
+                    return;
+                }
+
+                isApplyingRemoteSnapshot = true;
+                try {
+                    applyLoadedStateObject(remote);
+                    const localState = buildCurrentStatePayload();
+                    lastCloudSyncTimestamp = remote.updatedAtMs || Date.now();
+                    updateCloudRecordSignatures(localState);
+                    await putLocalState(localState);
+                    refreshAllViewsAfterSync();
+                } finally {
+                    isApplyingRemoteSnapshot = false;
+                }
+
+                setCloudSyncStatus(cloudAutoSyncEnabled ? 'synced' : 'manual');
+                showToast('Dados da nuvem baixados para este aparelho com sucesso!', 'success');
+            } catch (err) {
+                console.warn('Falha ao baixar dados da nuvem:', err);
+                setCloudSyncStatus(cloudAutoSyncEnabled ? 'offline' : 'manual');
+                showToast('Não foi possível baixar os dados da nuvem.', 'error');
+            }
         }
 
         function refreshAllViewsAfterSync() {
@@ -5217,6 +5719,10 @@
             } else if (status === 'offline') {
                 if (configBadge) configBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-orange-100 text-orange-800';
                 if (configBadge) configBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-orange-500"></span> Salvo no Aparelho • Aguardando Internet';
+            } else if (status === 'manual') {
+                if (configBadge) configBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-slate-100 text-slate-700';
+                if (configBadge) configBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-slate-500"></span> Sincronização Manual';
+                if (navAvatar) navAvatar.title = 'Sincronização manual ativada';
             } else {
                 if (configBadge) configBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[10px] font-extrabold uppercase tracking-wider bg-emerald-100 text-emerald-800';
                 if (configBadge) configBadge.innerHTML = '<span class="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span> Nuvem Sincronizada';
@@ -5232,6 +5738,72 @@
             } catch (err) {
                 return 'local';
             }
+        }
+
+        function openMasterBackupDb() {
+            if (masterBackupDbPromise) return masterBackupDbPromise;
+            masterBackupDbPromise = new Promise((resolve, reject) => {
+                if (!window.indexedDB) {
+                    reject(new Error('IndexedDB indisponível'));
+                    return;
+                }
+                const request = indexedDB.open(MASTER_BACKUP_DB_NAME, 1);
+                request.onupgradeneeded = () => {
+                    const db = request.result;
+                    if (!db.objectStoreNames.contains(MASTER_BACKUP_STORE)) {
+                        const store = db.createObjectStore(MASTER_BACKUP_STORE, { keyPath: 'id' });
+                        store.createIndex('uid', 'uid', { unique: false });
+                        store.createIndex('createdAtMs', 'createdAtMs', { unique: false });
+                    }
+                };
+                request.onsuccess = () => resolve(request.result);
+                request.onerror = () => reject(request.error || new Error('Falha ao abrir backups Master'));
+            });
+            return masterBackupDbPromise;
+        }
+
+        async function getMasterUserBackups(uid = activeMasterBackupUid) {
+            const db = await openMasterBackupDb();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(MASTER_BACKUP_STORE, 'readonly');
+                const store = tx.objectStore(MASTER_BACKUP_STORE);
+                const records = [];
+                const cursorRequest = uid
+                    ? store.index('uid').openCursor(IDBKeyRange.only(uid), 'prev')
+                    : store.openCursor(null, 'prev');
+                cursorRequest.onsuccess = event => {
+                    const cursor = event.target.result;
+                    if (cursor) {
+                        records.push(cursor.value);
+                        cursor.continue();
+                    } else {
+                        resolve(records);
+                    }
+                };
+                cursorRequest.onerror = () => reject(cursorRequest.error || new Error('Falha ao listar backups'));
+            });
+        }
+
+        async function putMasterUserBackup(record) {
+            const db = await openMasterBackupDb();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(MASTER_BACKUP_STORE, 'readwrite');
+                tx.objectStore(MASTER_BACKUP_STORE).put(record);
+                tx.oncomplete = () => resolve(true);
+                tx.onerror = () => reject(tx.error || new Error('Falha ao salvar backup'));
+                tx.onabort = () => reject(tx.error || new Error('Gravação de backup abortada'));
+            });
+        }
+
+        async function deleteMasterUserBackup(id) {
+            const db = await openMasterBackupDb();
+            return new Promise((resolve, reject) => {
+                const tx = db.transaction(MASTER_BACKUP_STORE, 'readwrite');
+                tx.objectStore(MASTER_BACKUP_STORE).delete(id);
+                tx.oncomplete = () => resolve(true);
+                tx.onerror = () => reject(tx.error || new Error('Falha ao excluir backup'));
+                tx.onabort = () => reject(tx.error || new Error('Exclusão de backup abortada'));
+            });
         }
 
         function openLocalStateDb() {
@@ -5365,10 +5937,17 @@
             if (Array.isArray(parsed.clients)) {
                 clients = parsed.clients;
             }
+            if (Array.isArray(parsed.deletedOrderIds)) {
+                deletedOrderIds = mergeDeletedOrderIds(deletedOrderIds, parsed.deletedOrderIds);
+            }
             if (Array.isArray(parsed.orderHistory)) {
-                orderHistory = parsed.orderHistory;
+                orderHistory = filterDeletedOrders(
+                    mergeOrderHistories(orderHistory, parsed.orderHistory),
+                    deletedOrderIds
+                );
                 sanitizeAndNormalizeOrders();
             }
+            orderHistory = filterDeletedOrders(orderHistory, deletedOrderIds);
             recalcTotalSalesFromPaidOrders();
         }
 
@@ -6362,6 +6941,7 @@
                 clientName: clientName,
                 paymentMethod: method,
                 status: 'pending',
+                updatedAtMs: Date.now(),
                 rawSubtotal: Number(rawSubtotal.toFixed(2)),
                 discountPercent: currentPdvDiscountPercent,
                 total: Number(finalTotal.toFixed(2)),
@@ -6973,6 +7553,7 @@
             if (!order || order.status !== 'pending') return;
 
             order.status = 'paid';
+            order.updatedAtMs = Date.now();
             recalcTotalSalesFromPaidOrders();
             updateNavStats();
             renderHistorico();
@@ -7006,6 +7587,7 @@
                                 : prod.qty + unitsToReturn;
                         }
                     });
+                    deletedOrderIds = mergeDeletedOrderIds(deletedOrderIds, [id]);
                     orderHistory = orderHistory.filter(o => o.id !== id);
                     if (selectedHistoryOrderId === id) selectedHistoryOrderId = null;
                     recalcTotalSalesFromPaidOrders();
@@ -9831,17 +10413,27 @@ Retorne EXCLUSIVAMENTE um JSON válido com a estrutura:
             const grid = document.getElementById('moderator-settings-grid');
             const generalBtn = document.getElementById('admin-settings-tab-general');
             const layoutBtn = document.getElementById('admin-settings-tab-layout');
-            if (!grid || !generalBtn || !layoutBtn) return;
+            const logBtn = document.getElementById('admin-settings-tab-log');
+            const logPanel = document.getElementById('master-system-log-panel');
+            if (!grid || !generalBtn || !layoutBtn || !logBtn || !logPanel) return;
 
-            const activeTab = tab === 'layout' ? 'layout' : 'general';
+            const activeTab = ['layout', 'log'].includes(tab) ? tab : 'general';
             const activeClass = 'flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition bg-[#073442] text-white shadow-sm';
             const inactiveClass = 'flex-1 sm:flex-none flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition bg-white text-slate-700 border border-slate-200 hover:bg-slate-50';
 
             grid.dataset.settingsView = activeTab;
             generalBtn.setAttribute('aria-pressed', String(activeTab === 'general'));
             layoutBtn.setAttribute('aria-pressed', String(activeTab === 'layout'));
+            logBtn.setAttribute('aria-pressed', String(activeTab === 'log'));
             generalBtn.className = activeTab === 'general' ? activeClass : inactiveClass;
             layoutBtn.className = activeTab === 'layout' ? activeClass : inactiveClass;
+            logBtn.className = activeTab === 'log' ? activeClass : inactiveClass;
+            grid.classList.toggle('hidden', activeTab === 'log');
+            logPanel.classList.toggle('hidden', activeTab !== 'log');
+            if (activeTab === 'log') {
+                refreshMasterBackupUI();
+                if (window.lucide) lucide.createIcons();
+            }
         }
 
         function handleModeratorLogin(e) {
@@ -9881,6 +10473,7 @@ Retorne EXCLUSIVAMENTE um JSON válido com a estrutura:
                 document.getElementById('master-only-tabs-card').classList.remove('hidden');
                 document.getElementById('master-only-firebase-cfg-card').classList.remove('hidden');
                 document.getElementById('master-only-reset-btn').classList.remove('hidden');
+                document.getElementById('admin-settings-tab-log')?.classList.remove('hidden');
                 const backupGrid = document.getElementById('backup-buttons-grid');
                 if (backupGrid) {
                     backupGrid.classList.remove('sm:grid-cols-2');
@@ -9899,6 +10492,9 @@ Retorne EXCLUSIVAMENTE um JSON válido com a estrutura:
                 document.getElementById('master-only-tabs-card').classList.add('hidden');
                 document.getElementById('master-only-firebase-cfg-card').classList.add('hidden');
                 document.getElementById('master-only-reset-btn').classList.add('hidden');
+                document.getElementById('admin-settings-tab-log')?.classList.add('hidden');
+                switchAdminSettingsTab('general');
+                document.getElementById('admin-settings-tab-log')?.classList.add('hidden');
                 const backupGrid = document.getElementById('backup-buttons-grid');
                 if (backupGrid) {
                     backupGrid.classList.remove('sm:grid-cols-3');
@@ -9912,6 +10508,9 @@ Retorne EXCLUSIVAMENTE um JSON válido com a estrutura:
             applyBusinessProfileEverywhere();
             renderVisualBrandingEverywhere();
             updateTabNavigationVisibility();
+            if (adminRole === 'master') {
+                startMasterBackupSchedule();
+            }
             lucide.createIcons();
             showToast(`Acesso ${adminRole === 'master' ? 'Master' : 'Gerência'} liberado com sucesso!`, 'success');
         }
@@ -9919,6 +10518,7 @@ Retorne EXCLUSIVAMENTE um JSON válido com a estrutura:
         function logoutModerator() {
             adminRole = null;
             activeCloudTargetUid = null;
+            stopMasterBackupSchedule();
             document.getElementById('moderator-panel').classList.add('hidden');
             document.getElementById('moderator-login-card').classList.remove('hidden');
             document.getElementById('master-only-tabs-card').classList.add('hidden');
@@ -10101,6 +10701,8 @@ Retorne EXCLUSIVAMENTE um JSON válido com a estrutura:
             }
 
             initFirebaseCloudService();
+            updateCloudAutoSyncUI();
+            if (!cloudAutoSyncEnabled) setCloudSyncStatus('manual');
 
             updateCostLabels();
             updateNextCodeBadge();
