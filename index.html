@@ -3153,12 +3153,28 @@
                         </div>
                         <button type="button" onclick="runMasterUserBackups(true)" class="px-4 py-2.5 bg-[#073442] hover:bg-[#0b4659] text-white text-xs font-bold rounded-xl transition flex items-center gap-2 self-start sm:self-center">
                             <i data-lucide="refresh-cw" class="w-4 h-4"></i>
-                            Gerar Agora
+                            Puxar da Nuvem Agora
                         </button>
                     </div>
                     <div id="master-backup-user-tabs" class="flex gap-2 overflow-x-auto pb-1">
                         <!-- Sub-abas dos usuários -->
                     </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] gap-2 p-3 bg-slate-50 border border-slate-200 rounded-xl">
+                        <label class="text-[10px] font-bold text-slate-600">
+                            Data inicial
+                            <input id="master-backup-start-date" type="date" value="2026-12-06" onchange="refreshMasterBackupUI()" class="mt-1 w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800">
+                        </label>
+                        <label class="text-[10px] font-bold text-slate-600">
+                            Data final
+                            <input id="master-backup-end-date" type="date" onchange="refreshMasterBackupUI()" class="mt-1 w-full px-3 py-2 bg-white border border-slate-200 rounded-lg text-xs text-slate-800">
+                        </label>
+                        <button type="button" onclick="clearMasterBackupDateFilter()" class="self-end px-3 py-2.5 bg-white hover:bg-slate-100 border border-slate-200 text-slate-700 text-[11px] font-bold rounded-lg transition">
+                            Mostrar Todos
+                        </button>
+                    </div>
+                    <p class="text-[10px] text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-3">
+                        Esta listagem só pode mostrar snapshots registrados pelo navegador Master. Dados anteriores à ativação desta função não podem ser recuperados automaticamente, pois o projeto não possuía histórico versionado.
+                    </p>
                     <div id="master-backup-list" class="space-y-2">
                         <!-- Backups do usuário selecionado -->
                     </div>
@@ -4122,6 +4138,33 @@
             return '';
         }
 
+        function getOrderTimestamp(order) {
+            if (!order) return 0;
+
+            const createdAt = Number(order.createdAtMs);
+            if (Number.isFinite(createdAt) && createdAt > 0) return createdAt;
+
+            const updatedAt = Number(order.updatedAtMs);
+            if (Number.isFinite(updatedAt) && updatedAt > 0) return updatedAt;
+
+            const idAt = Number(order.id);
+            if (Number.isFinite(idAt) && idAt > 100000000000) return idAt;
+
+            const isoDate = parseOrderIsoDate(order);
+            const timeMatch = String(order.date || '').match(/(\d{2}):(\d{2})(?:\:(\d{2}))?/);
+            if (isoDate) {
+                const [year, month, day] = isoDate.split('-').map(Number);
+                const hour = timeMatch ? Number(timeMatch[1]) : 0;
+                const minute = timeMatch ? Number(timeMatch[2]) : 0;
+                const second = timeMatch ? Number(timeMatch[3] || 0) : 0;
+                const timestamp = new Date(year, month - 1, day, hour, minute, second).getTime();
+                if (Number.isFinite(timestamp)) return timestamp;
+            }
+
+            const orderNumber = Number(order.orderNumber);
+            return Number.isFinite(orderNumber) ? orderNumber : 0;
+        }
+
         // =========================================================================
         // INTEGRAÇÃO FIREBASE AUTH (GOOGLE) & FIRESTORE (TEMPO REAL + ÍNDICE UIDs)
         // =========================================================================
@@ -4684,6 +4727,20 @@
                 console.warn('Falha ao listar backups:', err);
             }
 
+            const startDate = document.getElementById('master-backup-start-date')?.value || '';
+            const endDate = document.getElementById('master-backup-end-date')?.value || '';
+            backups = backups.filter(backup => {
+                const backupDate = new Date(backup.createdAtMs);
+                if (Number.isNaN(backupDate.getTime())) return false;
+                const y = backupDate.getFullYear();
+                const m = String(backupDate.getMonth() + 1).padStart(2, '0');
+                const d = String(backupDate.getDate()).padStart(2, '0');
+                const isoDate = `${y}-${m}-${d}`;
+                if (startDate && isoDate < startDate) return false;
+                if (endDate && isoDate > endDate) return false;
+                return true;
+            }).sort((a, b) => (Number(b.createdAtMs) || 0) - (Number(a.createdAtMs) || 0));
+
             if (!backups.length) {
                 listEl.innerHTML = '<p class="text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-xl p-4">Nenhum backup salvo para este usuário.</p>';
                 return;
@@ -4694,6 +4751,7 @@
                     <div>
                         <p class="text-xs font-extrabold text-slate-900">${escapeMasterBackupText(backup.displayName || 'Usuário')}</p>
                         <p class="text-[10px] text-slate-500">${new Date(backup.createdAtMs).toLocaleString('pt-BR')}</p>
+                        <p class="text-[9px] text-sky-700 mt-0.5">${escapeMasterBackupText(backup.source === 'master-read-only' ? 'Snapshot da nuvem • somente leitura' : 'Snapshot salvo pelo Master')}</p>
                         <p class="text-[9px] font-mono text-slate-400 mt-0.5">${escapeMasterBackupText(backup.id)}</p>
                     </div>
                     <div class="flex items-center gap-2">
@@ -4713,6 +4771,14 @@
 
         function selectMasterBackupUser(uid) {
             activeMasterBackupUid = uid;
+            refreshMasterBackupUI();
+        }
+
+        function clearMasterBackupDateFilter() {
+            const startDate = document.getElementById('master-backup-start-date');
+            const endDate = document.getElementById('master-backup-end-date');
+            if (startDate) startDate.value = '';
+            if (endDate) endDate.value = '';
             refreshMasterBackupUI();
         }
 
@@ -6941,6 +7007,7 @@
                 clientName: clientName,
                 paymentMethod: method,
                 status: 'pending',
+                createdAtMs: Date.now(),
                 updatedAtMs: Date.now(),
                 rawSubtotal: Number(rawSubtotal.toFixed(2)),
                 discountPercent: currentPdvDiscountPercent,
@@ -7342,6 +7409,10 @@
                 if (dateStart && orderIso < dateStart) return false;
                 if (dateEnd && orderIso > dateEnd) return false;
                 return true;
+            }).sort((a, b) => {
+                const timestampDiff = getOrderTimestamp(b) - getOrderTimestamp(a);
+                if (timestampDiff !== 0) return timestampDiff;
+                return (Number(b.orderNumber) || 0) - (Number(a.orderNumber) || 0);
             });
 
             const filtered = dateFilteredOrders.filter(o => {
